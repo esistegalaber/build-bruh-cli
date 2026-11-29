@@ -1,0 +1,8 @@
+# Generates the client for build-bro-api's contract (api/build-bro-api.yaml): models, the client
+# and its typed responses (ClientWithResponses). No server code.
+# Run it with: go generate ./... (or go run ./internal/tools/apicontract update)
+package: api
+output: client.gen.go
+generate:
+  models: true
+  client: true

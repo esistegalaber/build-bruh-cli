@@ -26,6 +26,21 @@ Install it from source with:
 go install github.com/esistegalaber/build-bro-cli/cmd/bruh@latest
 ```
 
+## API contract
+
+`bruh` talks to the Build Bruh API through a client generated from the API's OpenAPI contract. The CLI keeps a
+copy of the contract in `api/build-bro-api.yaml` and the generated client in `internal/api/`. Both are checked in
+and must match [build-bro-api](https://github.com/esistegalaber/build-bro-api)'s `main`. After a contract change
+is merged there, refresh them:
+
+```sh
+go run ./internal/tools/apicontract update   # fetch the contract and regenerate the client
+go run ./internal/tools/apicontract check    # what CI runs: fails when either is out of date
+```
+
+To try an API change that is pushed but not merged, set `API_CONTRACT_REF` to its branch:
+`API_CONTRACT_REF=<branch> go run ./internal/tools/apicontract update`.
+
 ## Version
 
 `bruh --version` prints the version the binary was built as. CI and releases set it with

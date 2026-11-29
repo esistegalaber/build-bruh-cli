@@ -25,6 +25,9 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # Fails when the copy of the API contract or the generated client falls behind build-bro-api's main
+      - name: Check the API contract
+        run: go run ./internal/tools/apicontract check
       - name: Lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
@@ -42,6 +45,8 @@ jobs:
             goos=${target%/*}; goarch=${target#*/}
             ext=""; [ "$goos" = windows ] && ext=".exe"
             echo "Building $goos/$goarch"
+            # Also compiles the packages no command imports yet, such as the generated API client
+            GOOS=$goos GOARCH=$goarch go build ./...
             GOOS=$goos GOARCH=$goarch go build -trimpath \
               -ldflags "-s -w -X github.com/esistegalaber/build-bro-cli/internal/cli.version=$version" \
               -o "dist/bruh-$goos-$goarch$ext" ./cmd/bruh
