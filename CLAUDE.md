@@ -1,14 +1,18 @@
 # CLAUDE.md: build-bro-cli
 
 `bruh`, the Build Bruh command-line client, in Go 1.27 with [cobra](https://github.com/spf13/cobra).
-For CI pipelines on Linux, macOS and Windows (x64 and arm64). So far a skeleton: `--help` and
-`--version`, no Build Bruh commands (#3), plus the API client generated from the contract (#5). The first
-increments are #1 and #2, for esistegalaber/build-bro-api#41.
+For CI pipelines on Linux, macOS and Windows (x64 and arm64). So far: `--help`, `--version` (#3), the API client
+generated from the contract (#5) and `bruh build-number next|current|set` with the shared configuration, output
+and error handling (#6). The first increments are #1 and #2, for esistegalaber/build-bro-api#41.
 
 ## Commands
 
 - `go build ./cmd/bruh`: builds `bruh` (`bruh.exe` on Windows) in the repo root (ignored by git)
-- `go test ./...`: the tests. CI runs `go test -race -coverprofile=coverage.out ./...`.
+- `go test ./...`: the unit tests (macOS and Windows CI run just these).
+- `go test -tags integration ./...`: also the integration tests, which start MariaDB and the published API image
+  (`ghcr.io/esistegalaber/build-bro-api:main`, or `BRUH_ITEST_API_IMAGE`) in Docker, so they **need Docker**. The
+  image is amd64 only and starts emulated on Apple Silicon (about a minute). CI's `Build` job runs
+  `go test -race -tags integration -coverprofile=coverage.out ./...`.
 - `go run ./internal/tools/apicontract check|update`: checks or refreshes the copy of the API contract and the
   generated client (see "The API contract" below). CI runs `check` before the lint.
 - `golangci-lint run`: lint (golangci-lint v2, standard linters plus the `gofmt` check, `.golangci.yml`).
@@ -17,10 +21,25 @@ increments are #1 and #2, for esistegalaber/build-bro-api#41.
 
 ## Layout
 
-- `cmd/bruh/`: the `main` package only. It runs the root command and exits 1 on an error.
+- `cmd/bruh/`: the `main` package only: `os.Exit(cli.Run(...))`.
   `main` lives here, not in the repo root, so `go install …/cmd/bruh@…` names the binary `bruh`.
 - `internal/cli/`: the cobra command tree. `NewRootCommand()` builds it fresh on every call, so tests
-  run it with `SetArgs`/`SetOut` and check the output (`root_test.go`).
+  run it with `SetArgs`/`SetOut`. `Run(args, stdout, stderr)` runs it, prints an error as one line on stderr and
+  returns the exit code; most tests go through it (`buildnumber_test.go`).
+  - `root.go`, `options.go`: the root command and its persistent flags (`--url`/`BRUH_URL`, `-o/--output`,
+    `--ca-cert`/`BRUH_CA_CERT`, `--timeout`). `options.connect` validates them and builds the HTTP client
+    (proxies from the environment, the system CA pool plus `--ca-cert`, the timeout) and the generated API client.
+    A flag beats its variable. A command calls `connect` first in its `RunE`.
+  - `instance.go`: `instance.check` maps a response or transport error to a typed error; `printJSON` is `-o json`.
+  - `buildnumber.go`: `build-number next|current|set`. Every later command follows its shape: required flags,
+    `connect`, one call, `check`, print on stdout.
+  - `errors.go`: `ExitError` carries the exit code; `Run` falls back to a usage error (2) for the errors cobra
+    itself returns (unknown flag or command, missing required flag).
+- `internal/itest/`: the integration test harness (build tag `integration`). A test package's `TestMain` calls
+  `itest.Run(m)`, which starts MariaDB and the API once on one Docker network (aliases `db`/`api`), waits on
+  `/actuator/health/readiness` and gives the tests `itest.URL()`. Tests create their own data under unique names
+  (`itest.Name("t")`). The command tests are in `internal/cli/*_integration_test.go`, calling `cli.Run` in-process,
+  so coverage counts them.
 - `internal/cli/version.go`: `version` is set by `-ldflags "-X github.com/esistegalaber/build-bro-cli/internal/cli.version=<v>"`.
   Without it, the version comes from `debug.ReadBuildInfo` (set by `go install …@vX.Y.Z`); pseudo-versions
   and `+dirty` (what a local `go build` stamps from git) and `(devel)` fall back to `dev`.
@@ -29,9 +48,23 @@ increments are #1 and #2, for esistegalaber/build-bro-api#41.
 - `internal/api/`: package `api`, the client generated from that copy by oapi-codegen: models and
   `ClientWithResponses`, no server code. `client.gen.go` is generated and committed; `oapi-codegen.yaml` is
   its config and `generate.go` holds the `go:generate` line, so `go generate ./...` rebuilds it too. No command
-  uses it yet (#6 adds the first).
+  is used by `internal/cli`.
 - `internal/tools/apicontract/`: the `update` and `check` program. A thin `main`; the logic in `contract.go`
   is unit-tested against an `httptest` server and a fake generator.
+
+## Exit codes and output
+
+| Code | Meaning |
+|---|---|
+| `0` | success |
+| `1` | refused: the API answered 4xx (`bruh: <message> (<description>)`), or a response `bruh` can't parse |
+| `2` | usage or configuration: flags, `--url`, `--ca-cert`, a rejected TLS certificate (`bruh: <problem>` plus a hint line) |
+| `3` | unavailable: connection failed, timeout, a 5xx (`bruh: cannot reach <url>: <cause>`, `bruh: <url> answered 502 Bad Gateway`) |
+
+A command returns a typed error (`refused`, `unavailable`, `usageError` in `errors.go`) and never prints one itself.
+The result goes to stdout alone (`-o text`: the bare value; `-o json`: the API's answer, indented); errors stay text on
+stderr. cobra's own error print is off (`SilenceErrors`). A new command's tests cover every code, as `buildnumber_test.go`
+does.
 
 ## The API contract
 
