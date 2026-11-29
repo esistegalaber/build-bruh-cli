@@ -5,7 +5,7 @@ data lake for your CI artefacts. CI pipelines will use it to talk to a Build Bru
 system, on Linux, macOS and Windows. What it will do is described in
 [esistegalaber/build-bro-api#41](https://github.com/esistegalaber/build-bro-api/issues/41).
 
-**Status:** `bruh build-number` works; the commands for builds, build sets and deployments follow.
+**Status:** `bruh build-number` and `bruh build` work; the commands for build sets and deployments follow.
 
 ## Install
 
@@ -68,6 +68,48 @@ bruh build-number set --url https://bruh.example.com --project backend --branch 
 # The API's full answer
 bruh build-number next -o json --url https://bruh.example.com --project backend --branch main
 ```
+
+`bruh build-number current` doesn't work yet for a branch whose name contains a `/` (e.g. `feature/login`): the API
+rejects the encoded slash in the path
+([esistegalaber/build-bro-api#42](https://github.com/esistegalaber/build-bro-api/issues/42)). `next` and `set` are
+not affected.
+
+### Builds
+
+A pipeline registers a build under a number it has drawn, labels it as it passes checks and looks builds up.
+All input comes as flags, so nothing needs quoting JSON in bash, `cmd` or PowerShell. `--label key=value` splits
+at the first `=` (a value may contain `=`) and may be repeated.
+
+```sh
+# Register a build; it prints the new build's id (-o json: the whole build)
+N=$(bruh build-number next --url https://bruh.example.com --project backend --branch "$CI_COMMIT_BRANCH")
+ID=$(bruh build register --url https://bruh.example.com --project backend --branch "$CI_COMMIT_BRANCH" \
+  --build-number "$N" --label git-sha="$CI_COMMIT_SHA" --label docker-image=backend:"$N")
+
+# Add labels to it, by id or by project, branch and build number (it prints the id)
+bruh build label --url https://bruh.example.com --id "$ID" --label qa=passed
+bruh build label --url https://bruh.example.com --project backend --branch main --build-number 17 --label qa=passed
+
+# The latest build of a branch that carries qa=passed: one line "project branch number id", tab-separated
+bruh build search --url https://bruh.example.com --project backend --branch main --label qa=passed --limit 1
+
+# Builds 40 to 50, oldest first, every page; -o json prints one JSON array
+bruh build search --url https://bruh.example.com --project backend --from 40 --to 50 --order asc --all
+```
+
+- **`build register`** needs `--project`, `--branch` and `--build-number`. A build with the same project, branch and
+  number is refused (exit code `1`).
+- **`build label`** needs exactly one way to choose the build: `--id`, or all of `--project`, `--branch` and
+  `--build-number` (exit code `1`, `bruh: no build ...`, if there is none). A label key may be given once, since the
+  API keeps one value per key.
+- **`build search`** has the filters `--project`, `--branch` and `--label`, which matches builds that carry **any** of
+  the labels given, not all of them. `--from` and `--to` are inclusive build numbers. Results are sorted by
+  `--sort` (default `buildNumber`) and `--order asc|desc` (default `desc`). `--limit N` (default `10`) caps the
+  number of builds and `--all` prints every match. No match prints nothing (`[]` with `-o json`) and exits `0`.
+- **`--file <path>`**, or `--file -` for standard input, takes JSON in the API's shape instead of the field flags:
+  an `IBuild` for `register`, an object of keys and values for `label` (the build is still chosen with
+  `--id` or `--project`, `--branch` and `--build-number`) and an `IBuildSearch` for `search`, whose `page` and
+  `pageSize` pick the one page fetched. A file together with field flags is a usage error (exit code `2`).
 
 ## Prerequisites
 
