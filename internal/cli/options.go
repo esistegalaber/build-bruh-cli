@@ -62,7 +62,7 @@ func (o *options) connect(cmd *cobra.Command) (*instance, error) {
 	if caFile := fromFlagOrEnv(cmd, "ca-cert", o.caCert, envCACert); caFile != "" {
 		pool, err := certPoolWith(caFile)
 		if err != nil {
-			return fail("invalid --ca-cert %q: %s", caFile, err)
+			return fail("invalid --ca-cert \"%s\": %s", caFile, err)
 		}
 		transport.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 	}
