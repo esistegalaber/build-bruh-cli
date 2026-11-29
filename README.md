@@ -5,7 +5,7 @@ data lake for your CI artefacts. CI pipelines will use it to talk to a Build Bru
 system, on Linux, macOS and Windows. What it will do is described in
 [esistegalaber/build-bro-api#41](https://github.com/esistegalaber/build-bro-api/issues/41).
 
-**Status:** `bruh build-number`, `bruh build` and `bruh build-set` work; the commands for deployments follow.
+**Status:** all command groups work: `bruh build-number`, `bruh build`, `bruh build-set` and `bruh deployment`.
 
 ## Install
 
@@ -146,6 +146,43 @@ bruh build-set verify \
   project <project>`: the exit code is `1` and nothing is printed on stdout.
 - **One template per project:** two templates for the same project exit `2`, with `--template` or `--file`, because
   the result has one build per project.
+
+### Deployments
+
+After deploying, a pipeline records which builds went to which server; after its tests it labels the deployed builds.
+The builds are given by their ids (`bruh build search` and `bruh build-set resolve` print them).
+
+```sh
+# Record a deployment and keep its id. The builds come from --build-id (repeatable), --builds-from (a JSON array of
+# builds, or an object with "builds"; - reads stdin) or both, without duplicates. --label labels the deployment itself.
+D=$(bruh deployment record --url https://bruh.example.com --server prod-01 --build-id 12 --build-id 13 --label triggered-by=release)
+
+# Deploy a build set: resolve it, record what it resolved to
+bruh build-set resolve --url https://bruh.example.com --name staging -o json \
+  | bruh deployment record --url https://bruh.example.com --server staging-01 --builds-from -
+
+# Redeploy what runs on staging to prod
+bruh deployment current --url https://bruh.example.com --server staging-01 -o json \
+  | bruh deployment record --url https://bruh.example.com --server prod-01 --builds-from -
+
+# What a server runs now: one line per build, sorted by project: project, branch, build number, build id (tab-separated).
+# A server without a deployment makes it exit 1.
+bruh deployment current --url https://bruh.example.com --server staging-01
+
+# After the tests: label every build of the deployment, chosen by --id or by --server (its current deployment)
+bruh deployment label-builds --url https://bruh.example.com --server staging-01 --label qa=passed
+bruh deployment label-builds --url https://bruh.example.com --id "$D" --label qa=passed --label suite=smoke
+```
+
+- `record` and `label-builds` print the deployment's id; with `-o json` the deployment. `current -o json` prints the
+  whole deployment (`id`, `deployedAt`, `builds`, `labels`).
+- **The API skips a build id it doesn't know**, and still records the deployment. `record` names each skipped id on
+  stderr (`bruh: warning: build 13 not found, not recorded`) and exits `0`; with `--require-all` it prints
+  `bruh: build 13 not found, not recorded` for each and exits `1`, with nothing on stdout. Either way the deployment is recorded.
+- `--label` splits at the first `=`, so a value may contain `=`. A key given twice is sent twice.
+- `--file` takes the whole deployment as JSON (`record`: `serverName`, `builds`, `labels`) or the labels (`label-builds`:
+  `[{"key":"qa","value":"passed"}]` or `{"qa":"passed"}`) instead of the flags; it can't be combined with them. `--file -`
+  reads stdin.
 
 ## Prerequisites
 

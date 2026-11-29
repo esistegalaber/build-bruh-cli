@@ -3,8 +3,8 @@
 `bruh`, the Build Bruh command-line client, in Go 1.27 with [cobra](https://github.com/spf13/cobra).
 For CI pipelines on Linux, macOS and Windows (x64 and arm64). So far: `--help`, `--version` (#3), the API client
 generated from the contract (#5), `bruh build-number next|current|set` with the shared configuration, output
-and error handling (#6), `bruh build register|label|search` (#7) and `bruh build-set resolve|verify` (#8). The first
-increments are #1 and #2, for esistegalaber/build-bro-api#41.
+and error handling (#6), `bruh build register|label|search` (#7), `bruh build-set resolve|verify` (#8) and
+`bruh deployment record|current|label-builds` (#9). The first increments are #1 and #2, for esistegalaber/build-bro-api#41.
 
 ## Commands
 
@@ -41,6 +41,14 @@ increments are #1 and #2, for esistegalaber/build-bro-api#41.
   - `buildset.go`, `buildset_templates.go`, `buildset_output.go`: `build-set resolve|verify`. `--template` parsing and
     `--file` reading, the check for projects without a build (a warning on stderr, an error with `--require-all`) and the
     multi-build output (lines `project<TAB>branch<TAB>buildNumber<TAB>id` sorted by project, or a JSON array of `IBuild`).
+  - `deployment.go`: `deployment record|current|label-builds`. `record` sends a deployment built from
+    `--server`/`--build-id`/`--builds-from`/`--label`, or the whole of `--file`, and compares the builds the API
+    answers with the ids it sent (the API skips unknown ids silently): a warning each, an error with `--require-all`.
+    `label-builds` looks up the server's current deployment when it gets `--server` instead of `--id`.
+  - `buildsfrom.go`: what `deployment` needs on top of `labels.go`, `input.go` and `output_builds.go`: reading
+    `--builds-from` (an array of builds or an object with `builds`, from a file or stdin, read leniently since it is
+    the API's own output), comparing the ids sent with the builds recorded, and sorting builds by project for
+    `printBuilds`.
   - `errors.go`: `ExitError` carries the exit code; `Run` falls back to a usage error (2) for the errors cobra
     itself returns (unknown flag or command, missing required flag).
 - `internal/itest/`: the integration test harness (build tag `integration`). A test package's `TestMain` calls

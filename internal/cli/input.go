@@ -34,6 +34,11 @@ func fileExcludes(cmd *cobra.Command, fieldFlags ...string) error {
 
 // readFileFlag reads the JSON the --file flag names: a path, or - for standard input.
 func readFileFlag(cmd *cobra.Command, path string) ([]byte, error) {
+	return readInputFlag(cmd, "file", path)
+}
+
+// readInputFlag reads what a flag names: a path, or - for standard input.
+func readInputFlag(cmd *cobra.Command, flag, path string) ([]byte, error) {
 	var data []byte
 	var err error
 	if path == stdinFile {
@@ -46,7 +51,7 @@ func readFileFlag(cmd *cobra.Command, path string) ([]byte, error) {
 		}
 	}
 	if err != nil {
-		return nil, usageError(cmd.CommandPath(), "cannot read --file \"%s\": %s", path, err)
+		return nil, usageError(cmd.CommandPath(), "cannot read --%s \"%s\": %s", flag, path, err)
 	}
 	return data, nil
 }
@@ -58,13 +63,21 @@ func decodeFileFlag(cmd *cobra.Command, path string, v any) error {
 	if err != nil {
 		return err
 	}
+	return decodeInput(cmd, "file", path, data, v, true)
+}
+
+// decodeInput decodes the one JSON value in data, which came from the flag. With strict, a field v doesn't have is
+// an error.
+func decodeInput(cmd *cobra.Command, flag, path string, data []byte, v any, strict bool) error {
 	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
+	if strict {
+		dec.DisallowUnknownFields()
+	}
 	if err := dec.Decode(v); err != nil {
-		return usageError(cmd.CommandPath(), "invalid JSON in --file \"%s\": %s", path, err)
+		return usageError(cmd.CommandPath(), "invalid JSON in --%s \"%s\": %s", flag, path, err)
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return usageError(cmd.CommandPath(), "invalid JSON in --file \"%s\": more than one value", path)
+		return usageError(cmd.CommandPath(), "invalid JSON in --%s \"%s\": more than one value", flag, path)
 	}
 	return nil
 }
