@@ -1,0 +1,10 @@
+# golangci-lint v2: the standard linters (errcheck, govet, ineffassign, staticcheck, unused)
+# plus the gofmt check. CI runs it with golangci/golangci-lint-action; locally: golangci-lint run
+version: "2"
+
+linters:
+  default: standard
+
+formatters:
+  enable:
+    - gofmt

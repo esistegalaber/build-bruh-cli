@@ -1,0 +1,22 @@
+# Keeps dependencies up to date with pull requests.
+version: 2
+updates:
+  # The SHA-pinned actions in .github/workflows: Dependabot opens a PR with the new commit SHA
+  # (and updates the version comment) when an action releases a new version.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  # The Go modules in go.mod, and the go directive itself (which CI reads via go-version-file).
+  # Monthly, with minor and patch updates grouped into one PR; major updates come one PR each.
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    groups:
+      gomod-minor-and-patch:
+        update-types:
+          - minor
+          - patch
