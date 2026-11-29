@@ -10,7 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
+	"runtime"
 )
 
 const (
@@ -24,6 +24,9 @@ const (
 	apiDir     = "internal/api"
 	configFile = "internal/api/oapi-codegen.yaml"
 	clientFile = "client.gen.go"
+
+	// generatorPackage is the tool line in go.mod.
+	generatorPackage = "github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen"
 )
 
 const usage = `usage: go run ./internal/tools/apicontract <update|check>
@@ -177,17 +180,27 @@ func firstDifference(have, want []byte) string {
 	return fmt.Sprintf("%d lines here, %d expected", len(haveLines), len(wantLines))
 }
 
-// runGenerator runs oapi-codegen (the Go tool pinned in go.mod) on the copy of the contract and writes the
-// client into outDir, using the same config as go generate.
+// runGenerator builds oapi-codegen (the Go tool pinned in go.mod), runs it on the copy of the contract and
+// writes the client into outDir, using the same config as go generate. Building first, instead of
+// "go tool oapi-codegen", lets it run in outDir, which may lie outside the module.
 func runGenerator(root, outDir string) error {
-	bin, err := exec.Command("go", "tool", "-n", "oapi-codegen").CombinedOutput()
+	binDir, err := os.MkdirTemp("", "apicontract-bin-")
 	if err != nil {
-		return fmt.Errorf("finding oapi-codegen: %w\n%s", err, bin)
+		return err
 	}
-	cmd := exec.Command(strings.TrimSpace(string(bin)),
-		"-config", filepath.Join(root, configFile), filepath.Join(root, specFile))
-	cmd.Dir = outDir
-	if out, err := cmd.CombinedOutput(); err != nil {
+	defer func() { _ = os.RemoveAll(binDir) }()
+	bin := filepath.Join(binDir, "oapi-codegen")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	build := exec.Command("go", "build", "-o", bin, generatorPackage)
+	build.Dir = root
+	if out, err := build.CombinedOutput(); err != nil {
+		return fmt.Errorf("building oapi-codegen: %w\n%s", err, out)
+	}
+	gen := exec.Command(bin, "-config", filepath.Join(root, configFile), filepath.Join(root, specFile))
+	gen.Dir = outDir
+	if out, err := gen.CombinedOutput(); err != nil {
 		return fmt.Errorf("oapi-codegen failed: %w\n%s", err, out)
 	}
 	return nil
