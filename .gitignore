@@ -1,0 +1,11 @@
+# Binaries from go build ./cmd/bruh and the CI cross-compile
+/bruh
+/bruh.exe
+/dist/
+
+# Test coverage
+coverage.out
+
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,93 @@
+name: Build 'n Sonar
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    types: [ opened, synchronize, reopened ]
+
+permissions:
+  contents: read
+
+# One run per ref at a time; on PRs, a new push cancels the running one
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Lint, tests with coverage and the cross-compile of all six release targets
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The Go version comes from go.mod, which Dependabot keeps up to date
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          # Dependabot doesn't update this, so bump it by hand
+          version: v2.15.0
+      - name: Test
+        run: go test -race -coverprofile=coverage.out ./...
+      # CGO_ENABLED=0: static binaries that run on any distribution, like the release builds will
+      - name: Cross-compile all targets
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          version="ci-${GITHUB_SHA::7}"
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            goos=${target%/*}; goarch=${target#*/}
+            ext=""; [ "$goos" = windows ] && ext=".exe"
+            echo "Building $goos/$goarch"
+            GOOS=$goos GOARCH=$goarch go build -trimpath \
+              -ldflags "-s -w -X github.com/esistegalaber/build-bro-cli/internal/cli.version=$version" \
+              -o "dist/bruh-$goos-$goarch$ext" ./cmd/bruh
+          done
+          ls -l dist
+          ./dist/bruh-linux-amd64 --version
+      - name: Upload coverage report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: coverage.out
+
+  # Native build and tests on the other dev platforms
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ macos-latest, windows-latest ]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: go build ./cmd/bruh
+      - name: Test
+        run: go test ./...
+
+  # Dependabot runs get no Actions secrets (SONAR_TOKEN would be empty), so they skip the analysis
+  sonarcloud:
+    name: SonarCloud
+    needs: build
+    if: github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history, so Sonar can tell new code from old
+          fetch-depth: 0
+      - name: Download coverage report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage
+      - name: SonarCloud scan
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
