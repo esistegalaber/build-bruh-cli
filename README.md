@@ -5,7 +5,7 @@ data lake for your CI artefacts. CI pipelines will use it to talk to a Build Bru
 system, on Linux, macOS and Windows. What it will do is described in
 [esistegalaber/build-bro-api#41](https://github.com/esistegalaber/build-bro-api/issues/41).
 
-**Status:** `bruh build-number` and `bruh build` work; the commands for build sets and deployments follow.
+**Status:** `bruh build-number`, `bruh build` and `bruh build-set` work; the commands for deployments follow.
 
 ## Install
 
@@ -110,6 +110,42 @@ bruh build search --url https://bruh.example.com --project backend --from 40 --t
   an `IBuild` for `register`, an object of keys and values for `label` (the build is still chosen with
   `--id` or `--project`, `--branch` and `--build-number`) and an `IBuildSearch` for `search`, whose `page` and
   `pageSize` pick the one page fetched. A file together with field flags is a usage error (exit code `2`).
+
+### Build sets
+
+`bruh build-set resolve` prints the builds a build set resolves to, `bruh build-set verify` the builds ad-hoc
+templates would select, without saving them. Both print one line per build, sorted by project, with tab-separated
+fields: project, branch, build number, build id. So a script reads them line by line. `-o json` prints a JSON array
+of builds (the same shape as `bruh build search`) instead.
+
+```sh
+# The builds of a build set; an unknown name exits 1 with the API's message
+bruh build-set resolve --url https://bruh.example.com --name staging
+
+# Read it line by line
+bruh build-set resolve --name staging | while IFS=$'\t' read -r project branch number id; do
+  echo "deploy $project $branch #$number (build id $id)"
+done
+
+# What would these templates select? One --template per project
+bruh build-set verify \
+  --template project=backend,branch=main,label.qa=passed \
+  --template project=ui,branch=main,build-number=3
+```
+
+- **Templates:** a `--template` is `project=<p>,branch=<b>[,build-number=<n>][,label.<key>=<value>...]`, split at the
+  commas, then each field at its first `=`, so a label value may contain `=`. `project` and `branch` are required;
+  `build-number` pins a build, otherwise the latest build of the branch carrying all the labels is selected. An unknown
+  key, a missing field or a repeated label key exits `2`.
+- **No commas in values:** `--template` can't carry a comma in a value. For that, `--file <path>` (`--file -` reads
+  stdin) takes a JSON list of the API's `IBuildTemplate` instead of `--template`; giving both exits `2`.
+  The file is `[{"project": "backend", "branch": "main", "labels": {"note": "a,b"}}]`.
+- **Missing projects:** the API leaves out a template that matches no build, so a pipeline could deploy an incomplete
+  set. `bruh` names each such project on stderr, `bruh: warning: no build matches the template for project <project>`,
+  and still exits `0`. With `--require-all` each one is an error line instead, `bruh: no build matches the template for
+  project <project>`: the exit code is `1` and nothing is printed on stdout.
+- **One template per project:** two templates for the same project exit `2`, with `--template` or `--file`, because
+  the result has one build per project.
 
 ## Prerequisites
 
