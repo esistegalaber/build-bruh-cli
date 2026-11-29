@@ -2,8 +2,9 @@
 
 `bruh`, the Build Bruh command-line client, in Go 1.27 with [cobra](https://github.com/spf13/cobra).
 For CI pipelines on Linux, macOS and Windows (x64 and arm64). So far: `--help`, `--version` (#3), the API client
-generated from the contract (#5) and `bruh build-number next|current|set` with the shared configuration, output
-and error handling (#6). The first increments are #1 and #2, for esistegalaber/build-bro-api#41.
+generated from the contract (#5), `bruh build-number next|current|set` with the shared configuration, output
+and error handling (#6) and `bruh build register|label|search` (#7). The first increments are #1 and #2, for
+esistegalaber/build-bro-api#41.
 
 ## Commands
 
@@ -33,6 +34,10 @@ and error handling (#6). The first increments are #1 and #2, for esistegalaber/b
   - `instance.go`: `instance.check` maps a response or transport error to a typed error; `printJSON` is `-o json`.
   - `buildnumber.go`: `build-number next|current|set`. Every later command follows its shape: required flags,
     `connect`, one call, `check`, print on stdout.
+  - `build.go`, `labels.go`, `input.go`, `output_builds.go`: `build register|label|search`. `--label key=value` is parsed in
+    `labels.go` (a duplicate key is a usage error where the API takes a map); `--file <path|->` in `input.go`, which
+    also enforces that a file and the field flags exclude each other; `output_builds.go` prints a build's id or a list
+    of builds (`project`, `branch`, `buildNumber`, `id`, tab-separated; a JSON array with `-o json`).
   - `errors.go`: `ExitError` carries the exit code; `Run` falls back to a usage error (2) for the errors cobra
     itself returns (unknown flag or command, missing required flag).
 - `internal/itest/`: the integration test harness (build tag `integration`). A test package's `TestMain` calls
