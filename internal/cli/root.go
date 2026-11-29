@@ -44,5 +44,6 @@ func NewRootCommand() *cobra.Command {
 	root.AddCommand(newBuildNumberCommand(o))
 	root.AddCommand(newBuildCommand(o))
 	root.AddCommand(newBuildSetCommand(o))
+	root.AddCommand(newDeploymentCommand(o))
 	return root
 }
