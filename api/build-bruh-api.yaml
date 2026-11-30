@@ -350,7 +350,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/IBuildBroStats'
+                $ref: '#/components/schemas/IBuildBruhStats'
 
   # --- Search data ----------------------------------------------------------------------------------------
 
@@ -1065,7 +1065,7 @@ components:
 
     # --- Stats and search data ----------------------------------------------------------------------------
 
-    IBuildBroStats:
+    IBuildBruhStats:
       type: object
       description: Overall counts.
       properties:

@@ -6,7 +6,7 @@ import (
 	"io"
 	"strconv"
 
-	"github.com/esistegalaber/build-bro-cli/internal/api"
+	"github.com/esistegalaber/build-bruh-cli/internal/api"
 )
 
 // buildLine is how a build is printed in a list: project, branch, build number and id, separated by tabs.

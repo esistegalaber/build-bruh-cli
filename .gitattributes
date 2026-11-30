@@ -1,4 +1,4 @@
 # apicontract check compares these byte for byte, so a Windows checkout with core.autocrlf must not
 # turn their line endings into CRLF
-api/build-bro-api.yaml text eol=lf
+api/build-bruh-api.yaml text eol=lf
 *.gen.go text eol=lf

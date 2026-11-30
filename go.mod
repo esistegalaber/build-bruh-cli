@@ -1,4 +1,4 @@
-module github.com/esistegalaber/build-bro-cli
+module github.com/esistegalaber/build-bruh-cli
 
 go 1.27.0
 

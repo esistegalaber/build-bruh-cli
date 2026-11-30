@@ -14,13 +14,13 @@ import (
 )
 
 const (
-	// defaultBaseURL serves the raw files of build-bro-api's repository.
-	defaultBaseURL = "https://raw.githubusercontent.com/esistegalaber/build-bro-api"
+	// defaultBaseURL serves the raw files of build-bruh-api's repository.
+	defaultBaseURL = "https://raw.githubusercontent.com/esistegalaber/build-bruh-api"
 	defaultRef     = "main"
-	contractPath   = "src/main/resources/openapi/build-bro-api.yaml"
+	contractPath   = "src/main/resources/openapi/build-bruh-api.yaml"
 
 	// Paths relative to the repository root.
-	specFile   = "api/build-bro-api.yaml"
+	specFile   = "api/build-bruh-api.yaml"
 	apiDir     = "internal/api"
 	configFile = "internal/api/oapi-codegen.yaml"
 	clientFile = "client.gen.go"
@@ -31,10 +31,10 @@ const (
 
 const usage = `usage: go run ./internal/tools/apicontract <update|check>
 
-  update  replace ` + specFile + ` with the contract from build-bro-api and regenerate the client
-  check   fail when the copy differs from build-bro-api's contract or the client doesn't match the copy
+  update  replace ` + specFile + ` with the contract from build-bruh-api and regenerate the client
+  check   fail when the copy differs from build-bruh-api's contract or the client doesn't match the copy
 
-API_CONTRACT_REF selects the build-bro-api branch, tag or commit to read (default ` + defaultRef + `).`
+API_CONTRACT_REF selects the build-bruh-api branch, tag or commit to read (default ` + defaultRef + `).`
 
 // tool holds what update and check need, so tests can replace the network and the generator.
 type tool struct {
@@ -70,7 +70,7 @@ func (t *tool) run(args []string, errOut io.Writer) int {
 	return 0
 }
 
-// contractURL is where the contract of the given build-bro-api ref lives. An empty ref means main.
+// contractURL is where the contract of the given build-bruh-api ref lives. An empty ref means main.
 func contractURL(baseURL, ref string) string {
 	if ref == "" {
 		ref = defaultRef
@@ -123,11 +123,11 @@ func (t *tool) update() error {
 	if err := t.generate(t.root, filepath.Join(t.root, apiDir)); err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(t.out, "Updated %s from build-bro-api (%s) and regenerated %s/%s\n", specFile, t.refName(), apiDir, clientFile)
+	_, _ = fmt.Fprintf(t.out, "Updated %s from build-bruh-api (%s) and regenerated %s/%s\n", specFile, t.refName(), apiDir, clientFile)
 	return nil
 }
 
-// check fails when the copy of the contract differs from build-bro-api's, or when generating the client
+// check fails when the copy of the contract differs from build-bruh-api's, or when generating the client
 // from the copy gives something other than the committed client.
 func (t *tool) check() error {
 	contract, err := t.fetch()
@@ -139,7 +139,7 @@ func (t *tool) check() error {
 		return fmt.Errorf("reading %s: %w", specFile, err)
 	}
 	if !bytes.Equal(local, contract) {
-		return fmt.Errorf("%s differs from build-bro-api's contract (%s): %s\n%s", specFile, t.refName(), firstDifference(local, contract), fixHint)
+		return fmt.Errorf("%s differs from build-bruh-api's contract (%s): %s\n%s", specFile, t.refName(), firstDifference(local, contract), fixHint)
 	}
 
 	tmp, err := os.MkdirTemp("", "apicontract-")
@@ -161,7 +161,7 @@ func (t *tool) check() error {
 	if !bytes.Equal(generated, committed) {
 		return fmt.Errorf("%s/%s doesn't match %s: %s\n%s", apiDir, clientFile, specFile, firstDifference(committed, generated), fixHint)
 	}
-	_, _ = fmt.Fprintf(t.out, "%s matches build-bro-api (%s) and %s/%s matches it\n", specFile, t.refName(), apiDir, clientFile)
+	_, _ = fmt.Fprintf(t.out, "%s matches build-bruh-api (%s) and %s/%s matches it\n", specFile, t.refName(), apiDir, clientFile)
 	return nil
 }
 

@@ -1,10 +1,10 @@
 // Command apicontract keeps the CLI's copy of the Build Bruh API contract, and the client generated from
-// it, in step with build-bro-api's main:
+// it, in step with build-bruh-api's main:
 //
 //	go run ./internal/tools/apicontract update   # fetch the contract and regenerate the client
 //	go run ./internal/tools/apicontract check    # fail when the copy or the generated client is stale
 //
-// API_CONTRACT_REF (a branch, tag or commit of build-bro-api, default main) picks the contract to fetch.
+// API_CONTRACT_REF (a branch, tag or commit of build-bruh-api, default main) picks the contract to fetch.
 // Run it from anywhere inside the repository.
 package main
 

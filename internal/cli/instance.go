@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/esistegalaber/build-bro-cli/internal/api"
+	"github.com/esistegalaber/build-bruh-cli/internal/api"
 )
 
 // instance is a Build Bruh instance to call, set up from the flags by options.connect.

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/esistegalaber/build-bro-cli/internal/cli"
-	"github.com/esistegalaber/build-bro-cli/internal/itest"
+	"github.com/esistegalaber/build-bruh-cli/internal/cli"
+	"github.com/esistegalaber/build-bruh-cli/internal/itest"
 )
 
 // bruh runs the command line against the real API, like a pipeline would.

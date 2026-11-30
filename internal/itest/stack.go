@@ -24,7 +24,7 @@ import (
 
 const (
 	// DefaultAPIImage is the API under test. BRUH_ITEST_API_IMAGE overrides it, e.g. with a pr-<N> tag.
-	DefaultAPIImage = "ghcr.io/esistegalaber/build-bro-api:main"
+	DefaultAPIImage = "ghcr.io/esistegalaber/build-bruh-api:main"
 	apiImageEnv     = "BRUH_ITEST_API_IMAGE"
 
 	mariaDBImage = "mariadb:10.10"
