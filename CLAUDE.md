@@ -1,17 +1,17 @@
-# CLAUDE.md: build-bro-cli
+# CLAUDE.md: build-bruh-cli
 
 `bruh`, the Build Bruh command-line client, in Go 1.27 with [cobra](https://github.com/spf13/cobra).
 For CI pipelines on Linux, macOS and Windows (x64 and arm64). So far: `--help`, `--version` (#3), the API client
 generated from the contract (#5), `bruh build-number next|current|set` with the shared configuration, output
 and error handling (#6), `bruh build register|label|search` (#7), `bruh build-set resolve|verify` (#8) and
-`bruh deployment record|current|label-builds` (#9). The first increments are #1 and #2, for esistegalaber/build-bro-api#41.
+`bruh deployment record|current|label-builds` (#9). The first increments are #1 and #2, for esistegalaber/build-bruh-api#41.
 
 ## Commands
 
 - `go build ./cmd/bruh`: builds `bruh` (`bruh.exe` on Windows) in the repo root (ignored by git)
 - `go test ./...`: the unit tests (macOS and Windows CI run just these).
 - `go test -tags integration ./...`: also the integration tests, which start MariaDB and the published API image
-  (`ghcr.io/esistegalaber/build-bro-api:main`, or `BRUH_ITEST_API_IMAGE`) in Docker, so they **need Docker**. The
+  (`ghcr.io/esistegalaber/build-bruh-api:main`, or `BRUH_ITEST_API_IMAGE`) in Docker, so they **need Docker**. The
   image is amd64 only and starts emulated on Apple Silicon (about a minute). CI's `Build` job runs
   `go test -race -tags integration -coverprofile=coverage.out ./...`.
 - `go run ./internal/tools/apicontract check|update`: checks or refreshes the copy of the API contract and the
@@ -56,11 +56,11 @@ and error handling (#6), `bruh build register|label|search` (#7), `bruh build-se
   `/actuator/health/readiness` and gives the tests `itest.URL()`. Tests create their own data under unique names
   (`itest.Name("t")`). The command tests are in `internal/cli/*_integration_test.go`, calling `cli.Run` in-process,
   so coverage counts them.
-- `internal/cli/version.go`: `version` is set by `-ldflags "-X github.com/esistegalaber/build-bro-cli/internal/cli.version=<v>"`.
+- `internal/cli/version.go`: `version` is set by `-ldflags "-X github.com/esistegalaber/build-bruh-cli/internal/cli.version=<v>"`.
   Without it, the version comes from `debug.ReadBuildInfo` (set by `go install …@vX.Y.Z`); pseudo-versions
   and `+dirty` (what a local `go build` stamps from git) and `(devel)` fall back to `dev`.
-- `api/build-bro-api.yaml`: the CLI's copy of build-bro-api's contract
-  (`src/main/resources/openapi/build-bro-api.yaml`). Never edit it by hand.
+- `api/build-bruh-api.yaml`: the CLI's copy of build-bruh-api's contract
+  (`src/main/resources/openapi/build-bruh-api.yaml`). Never edit it by hand.
 - `internal/api/`: package `api`, the client generated from that copy by oapi-codegen: models and
   `ClientWithResponses`, no server code. `client.gen.go` is generated and committed; `oapi-codegen.yaml` is
   its config and `generate.go` holds the `go:generate` line, so `go generate ./...` rebuilds it too. No command
@@ -84,13 +84,13 @@ does.
 
 ## The API contract
 
-The contract in build-bro-api is the source of truth, as for the UI. A contract change flows: merge it in
-build-bro-api, then run `go run ./internal/tools/apicontract update` here and fix what no longer compiles.
+The contract in build-bruh-api is the source of truth, as for the UI. A contract change flows: merge it in
+build-bruh-api, then run `go run ./internal/tools/apicontract update` here and fix what no longer compiles.
 
-- `update` fetches the contract from build-bro-api's `main` (or the branch, tag or commit in
-  `API_CONTRACT_REF`, which must be pushed) into `api/build-bro-api.yaml` and regenerates `internal/api/client.gen.go`.
-- `check` exits non-zero when the copy differs from build-bro-api's `main` or the generated client doesn't match
-  the copy. CI runs it in the `Build` job, before the lint, so after a contract change is merged in build-bro-api
+- `update` fetches the contract from build-bruh-api's `main` (or the branch, tag or commit in
+  `API_CONTRACT_REF`, which must be pushed) into `api/build-bruh-api.yaml` and regenerates `internal/api/client.gen.go`.
+- `check` exits non-zero when the copy differs from build-bruh-api's `main` or the generated client doesn't match
+  the copy. CI runs it in the `Build` job, before the lint, so after a contract change is merged in build-bruh-api
   every CLI PR fails until the copy is updated.
 - oapi-codegen is a Go tool pinned in `go.mod` (`go tool oapi-codegen`), bumped by Dependabot's Go module updates.
   Regenerate with `update` afterwards; a new version can change `client.gen.go` and fail `check`.
@@ -114,7 +114,7 @@ patch grouped). The Go version comes from `go.mod` (`go-version-file`), so raisi
 |---|---|
 | `Build` (ubuntu) | the API contract check, golangci-lint (version pinned in the workflow, bumped by hand), tests with coverage, cross-compiles the six targets into `dist/` with version `ci-<sha7>` (and builds `./...` for each, so the generated client is compiled too), uploads `coverage.out` |
 | `Test (macos-latest)`, `Test (windows-latest)` | `go build ./cmd/bruh` and `go test ./...` natively |
-| `SonarCloud` | after `Build`; scans with `coverage.out` (`sonar-project.properties`, project `esistegalaber_build-bro-cli`). Skipped for Dependabot PRs, which get no secrets |
+| `SonarCloud` | after `Build`; scans with `coverage.out` (`sonar-project.properties`, project `esistegalaber_build-bruh-cli`). Skipped for Dependabot PRs, which get no secrets |
 
 `Build`, `Test (macos-latest)` and `Test (windows-latest)` are required on `main`. The Sonar quality gate
 reports through SonarCloud's own PR status. Merges are squash only; the branch is deleted after the merge.

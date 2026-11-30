@@ -5,7 +5,7 @@ import (
 	"io"
 	"sort"
 
-	"github.com/esistegalaber/build-bro-cli/internal/api"
+	"github.com/esistegalaber/build-bruh-cli/internal/api"
 )
 
 // printResolvedBuilds prints the builds of a resolved build set (a map without order) sorted by project, as

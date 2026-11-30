@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/esistegalaber/build-bro-cli/internal/cli"
-	"github.com/esistegalaber/build-bro-cli/internal/itest"
+	"github.com/esistegalaber/build-bruh-cli/internal/cli"
+	"github.com/esistegalaber/build-bruh-cli/internal/itest"
 )
 
 // register registers a build and returns its id, failing the test if bruh doesn't print one.

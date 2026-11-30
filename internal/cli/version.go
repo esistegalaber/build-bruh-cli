@@ -8,7 +8,7 @@ import (
 
 // version is set at build time by CI and the release:
 //
-//	go build -ldflags "-X github.com/esistegalaber/build-bro-cli/internal/cli.version=1.2.3" ./cmd/bruh
+//	go build -ldflags "-X github.com/esistegalaber/build-bruh-cli/internal/cli.version=1.2.3" ./cmd/bruh
 var version string
 
 // devVersion is what a local build without -ldflags prints.

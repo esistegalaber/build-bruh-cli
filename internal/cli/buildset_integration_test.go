@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/esistegalaber/build-bro-cli/internal/api"
-	"github.com/esistegalaber/build-bro-cli/internal/cli"
-	"github.com/esistegalaber/build-bro-cli/internal/itest"
+	"github.com/esistegalaber/build-bruh-cli/internal/api"
+	"github.com/esistegalaber/build-bruh-cli/internal/cli"
+	"github.com/esistegalaber/build-bruh-cli/internal/itest"
 )
 
 // registerBuild creates a build through the API directly and returns it with its id.

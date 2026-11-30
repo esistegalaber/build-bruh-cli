@@ -4,7 +4,7 @@ package main
 import (
 	"os"
 
-	"github.com/esistegalaber/build-bro-cli/internal/cli"
+	"github.com/esistegalaber/build-bruh-cli/internal/cli"
 )
 
 func main() {

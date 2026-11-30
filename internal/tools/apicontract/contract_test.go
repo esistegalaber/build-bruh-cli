@@ -65,7 +65,7 @@ func newTool(t *testing.T, copy, client *string, status int, remote string) (*to
 func ptr(s string) *string { return &s }
 
 func TestContractURL(t *testing.T) {
-	const path = "/src/main/resources/openapi/build-bro-api.yaml"
+	const path = "/src/main/resources/openapi/build-bruh-api.yaml"
 	tests := []struct{ ref, want string }{
 		{"", "https://example.test/api/main" + path},
 		{"main", "https://example.test/api/main" + path},

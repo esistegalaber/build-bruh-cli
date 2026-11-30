@@ -221,8 +221,8 @@ type IBuild struct {
 	Project string `json:"project"`
 }
 
-// IBuildBroStats Overall counts.
-type IBuildBroStats struct {
+// IBuildBruhStats Overall counts.
+type IBuildBruhStats struct {
 	// NumberOfBranches Number of branches
 	//
 	// Example: 12
@@ -5186,11 +5186,11 @@ type GetStatsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *IBuildBroStats
+	JSON200 *IBuildBruhStats
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetStatsResponse) GetJSON200() *IBuildBroStats {
+func (r GetStatsResponse) GetJSON200() *IBuildBruhStats {
 	return r.JSON200
 }
 
@@ -6887,7 +6887,7 @@ func ParseGetStatsResponse(rsp *http.Response) (*GetStatsResponse, error) {
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest IBuildBroStats
+		var dest IBuildBruhStats
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

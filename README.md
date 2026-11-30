@@ -1,9 +1,9 @@
-# build-bro-cli
+# build-bruh-cli
 
-`bruh` is the command-line client for [Build Bruh](https://github.com/esistegalaber/build-bro-api), the
+`bruh` is the command-line client for [Build Bruh](https://github.com/esistegalaber/build-bruh-api), the
 data lake for your CI artefacts. CI pipelines will use it to talk to a Build Bruh server from any CI
 system, on Linux, macOS and Windows. What it will do is described in
-[esistegalaber/build-bro-api#41](https://github.com/esistegalaber/build-bro-api/issues/41).
+[esistegalaber/build-bruh-api#41](https://github.com/esistegalaber/build-bruh-api/issues/41).
 
 **Status:** all command groups work: `bruh build-number`, `bruh build`, `bruh build-set` and `bruh deployment`.
 
@@ -12,7 +12,7 @@ system, on Linux, macOS and Windows. What it will do is described in
 With [Go 1.27](https://go.dev/dl/):
 
 ```sh
-go install github.com/esistegalaber/build-bro-cli/cmd/bruh@<version>
+go install github.com/esistegalaber/build-bruh-cli/cmd/bruh@<version>
 ```
 
 `<version>` is a release tag (`vX.Y.Z`), `latest` for the newest one, or `main` for the current state of the
@@ -71,7 +71,7 @@ bruh build-number next -o json --url https://bruh.example.com --project backend 
 
 `bruh build-number current` doesn't work yet for a branch whose name contains a `/` (e.g. `feature/login`): the API
 rejects the encoded slash in the path
-([esistegalaber/build-bro-api#42](https://github.com/esistegalaber/build-bro-api/issues/42)). `next` and `set` are
+([esistegalaber/build-bruh-api#42](https://github.com/esistegalaber/build-bruh-api/issues/42)). `next` and `set` are
 not affected.
 
 ### Builds
@@ -204,13 +204,13 @@ together with MariaDB, so they need Docker:
 go test -tags integration ./...
 ```
 
-`BRUH_ITEST_API_IMAGE` tests another API image, e.g. `ghcr.io/esistegalaber/build-bro-api:pr-42`.
+`BRUH_ITEST_API_IMAGE` tests another API image, e.g. `ghcr.io/esistegalaber/build-bruh-api:pr-42`.
 
 ## API contract
 
 `bruh` talks to the Build Bruh API through a client generated from the API's OpenAPI contract. The CLI keeps a
-copy of the contract in `api/build-bro-api.yaml` and the generated client in `internal/api/`. Both are checked in
-and must match [build-bro-api](https://github.com/esistegalaber/build-bro-api)'s `main`. After a contract change
+copy of the contract in `api/build-bruh-api.yaml` and the generated client in `internal/api/`. Both are checked in
+and must match [build-bruh-api](https://github.com/esistegalaber/build-bruh-api)'s `main`. After a contract change
 is merged there, refresh them:
 
 ```sh
@@ -224,7 +224,7 @@ To try an API change that is pushed but not merged, set `API_CONTRACT_REF` to it
 ## Version
 
 `bruh --version` prints the version the binary was built as. CI and releases set it with
-`-ldflags "-X github.com/esistegalaber/build-bro-cli/internal/cli.version=<version>"`. Without that,
+`-ldflags "-X github.com/esistegalaber/build-bruh-cli/internal/cli.version=<version>"`. Without that,
 `go install …@vX.Y.Z` builds print the module version, and a local `go build` prints `dev`.
 
 ## License

@@ -7,7 +7,7 @@ import (
 
 func TestResolveVersion(t *testing.T) {
 	withMain := func(v string) *debug.BuildInfo {
-		return &debug.BuildInfo{Main: debug.Module{Path: "github.com/esistegalaber/build-bro-cli", Version: v}}
+		return &debug.BuildInfo{Main: debug.Module{Path: "github.com/esistegalaber/build-bruh-cli", Version: v}}
 	}
 	tests := []struct {
 		name     string

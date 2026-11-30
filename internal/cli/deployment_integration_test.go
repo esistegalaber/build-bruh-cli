@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/esistegalaber/build-bro-cli/internal/api"
-	"github.com/esistegalaber/build-bro-cli/internal/cli"
-	"github.com/esistegalaber/build-bro-cli/internal/itest"
+	"github.com/esistegalaber/build-bruh-cli/internal/api"
+	"github.com/esistegalaber/build-bruh-cli/internal/cli"
+	"github.com/esistegalaber/build-bruh-cli/internal/itest"
 )
 
 // depAPIClient is the generated client, for the data a test needs that no command creates (yet).
