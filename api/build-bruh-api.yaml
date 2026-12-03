@@ -19,10 +19,12 @@ servers:
   - url: /
     description: This Build Bruh instance
 
-# Every operation takes either credential (top-level security); an operation that needs none must say `security: []`.
+# Every operation takes a Team's token, or the session together with the Team's header (top-level security); an
+# operation that needs none must say `security: []`.
 security:
   - bearerToken: []
   - session: []
+    team: []
 
 tags:
   - name: Builds
@@ -831,7 +833,15 @@ components:
       in: cookie
       name: JSESSIONID
       description: >-
-        The session of a signed-in user, set as a cookie when signing in with GitHub (`/api/auth/`). The UI uses it.
+        The session of a signed-in user, set as a cookie when signing in with GitHub (`/api/auth/`). The UI uses it,
+        together with `X-Build-Bruh-Team`.
+    team:
+      type: apiKey
+      in: header
+      name: X-Build-Bruh-Team
+      description: >-
+        The login of the Team (the GitHub organisation) a session acts for, one of the user's organisations, in any
+        case. Needed together with the session; a request with a token ignores it, as the token belongs to one Team.
 
   parameters:
     BuildId:
@@ -897,7 +907,8 @@ components:
   responses:
     Unauthorized:
       description: >-
-        No credential, an unknown or revoked token, or no session (key `unauthorized`).
+        No credential, an unknown or revoked token, an `Authorization` header that isn't a Bearer token, or a session
+        without `X-Build-Bruh-Team` or for a Team the user isn't in (key `unauthorized`).
       content:
         application/json:
           schema:
@@ -1550,7 +1561,7 @@ components:
         key:
           type: string
           description: Machine-readable error key
-          enum: [not-found, invalid-request]
+          enum: [not-found, invalid-request, unauthorized]
           example: not-found
         description:
           type: string

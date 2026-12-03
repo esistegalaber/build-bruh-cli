@@ -19,6 +19,7 @@ import (
 const (
 	IExceptionInfoKeyInvalidRequest IExceptionInfoKey = "invalid-request"
 	IExceptionInfoKeyNotFound       IExceptionInfoKey = "not-found"
+	IExceptionInfoKeyUnauthorized   IExceptionInfoKey = "unauthorized"
 )
 
 // Valid indicates whether the value is a known member of the IExceptionInfoKey enum.
@@ -27,6 +28,8 @@ func (e IExceptionInfoKey) Valid() bool {
 	case IExceptionInfoKeyInvalidRequest:
 		return true
 	case IExceptionInfoKeyNotFound:
+		return true
+	case IExceptionInfoKeyUnauthorized:
 		return true
 	default:
 		return false
