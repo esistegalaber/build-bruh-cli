@@ -11,7 +11,7 @@ Layout: `cmd/bruh/` holds only `main`; the command tree is in `internal/cli/`; t
 - **Commands never print errors themselves.** They return a typed error from `errors.go` (`refused` 1, `usageError` 2, `unavailable` 3), and `Run` prints it as one line on stderr. A new command's tests cover every exit code, as `buildnumber_test.go` does.
 - **stdout carries only the result** (`-o text`: the bare value; `-o json`: the API's answer). Warnings and errors go to stderr.
 - **Tests go through `cli.Run`** (fresh command tree each time). Integration tests create their own data under unique names (`itest.Name(...)`).
-- **Generated files:** never edit `api/build-bruh-api.yaml` or `internal/api/client.gen.go`; run `go run ./internal/tools/apicontract update`. Both are pinned to LF line endings (`.gitattributes`), because `check` compares byte for byte.
+- **Generated files:** never edit `api/build-bruh-api.yaml` or `internal/api/client.gen.go`; regenerate the client with `go generate ./internal/api`. Both are pinned to LF line endings (`.gitattributes`), because CI compares the regenerated client with the committed one.
 - **No cgo:** every target builds with `CGO_ENABLED=0`, so don't add a dependency that needs cgo. Keep dependencies few (no viper).
 - No Makefile, because Windows has no `make`: the `go` commands are the build.
 - Environment variables start with `BRUH_`; a flag beats its variable.

@@ -208,18 +208,15 @@ go test -tags integration ./...
 
 ## API contract
 
-`bruh` talks to the Build Bruh API through a client generated from the API's OpenAPI contract. The CLI keeps a
-copy of the contract in `api/build-bruh-api.yaml` and the generated client in `internal/api/`. Both are checked in
-and must match [build-bruh-api](https://github.com/esistegalaber/build-bruh-api)'s `main`. After a contract change
-is merged there, refresh them:
+`bruh` talks to the Build Bruh API through a client generated from the API's OpenAPI contract. The CLI keeps its
+own copy of the contract in `api/build-bruh-api.yaml` and the generated client in `internal/api/`. Both are checked in.
+After the copy changes, regenerate the client:
 
 ```sh
-go run ./internal/tools/apicontract update   # fetch the contract and regenerate the client
-go run ./internal/tools/apicontract check    # what CI runs: fails when either is out of date
+go generate ./internal/api   # regenerates internal/api/client.gen.go from the copy, without network access
 ```
 
-To try an API change that is pushed but not merged, set `API_CONTRACT_REF` to its branch:
-`API_CONTRACT_REF=<branch> go run ./internal/tools/apicontract update`.
+CI runs the same command and fails when the committed client differs from the result.
 
 ## Version
 

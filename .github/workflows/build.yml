@@ -5,6 +5,7 @@ on:
     branches: [ "main" ]
   pull_request:
     types: [ opened, synchronize, reopened ]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -25,9 +26,9 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      # Fails when the copy of the API contract or the generated client falls behind build-bruh-api's main
-      - name: Check the API contract
-        run: go run ./internal/tools/apicontract check
+      # Fails when the committed client isn't what the contract copy (api/build-bruh-api.yaml) generates; needs no network
+      - name: Generated client matches the contract copy
+        run: go generate ./internal/api && git diff --exit-code -- internal/api
       - name: Lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
@@ -78,11 +79,12 @@ jobs:
       - name: Test
         run: go test ./...
 
-  # Dependabot runs get no Actions secrets (SONAR_TOKEN would be empty), so they skip the analysis
+  # Dependabot runs get no Actions secrets (SONAR_TOKEN would be empty), so they skip the analysis; so does a
+  # private repo, because SonarCloud's free plan covers public projects only
   sonarcloud:
     name: SonarCloud
     needs: build
-    if: github.actor != 'dependabot[bot]'
+    if: github.actor != 'dependabot[bot]' && !github.event.repository.private
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
