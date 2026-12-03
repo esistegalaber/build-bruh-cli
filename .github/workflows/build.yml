@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Lint, tests (with the integration tests against a real API) with coverage and the cross-compile of all six release targets
+  # Lint, unit tests with coverage and the cross-compile of all six release targets
   build:
     name: Build
     runs-on: ubuntu-latest
@@ -34,9 +34,9 @@ jobs:
         with:
           # Dependabot doesn't update this, so bump it by hand
           version: v2.15.0
-      # The integration tests start MariaDB and the published API image (internal/itest); the runner has Docker
+      # The integration tests run on demand, in integration.yml
       - name: Test
-        run: go test -race -tags integration -coverprofile=coverage.out ./...
+        run: go test -race -coverprofile=coverage.out ./...
       # CGO_ENABLED=0: static binaries that run on any distribution, like the release builds will
       - name: Cross-compile all targets
         env:

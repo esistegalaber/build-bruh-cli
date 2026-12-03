@@ -198,13 +198,17 @@ golangci-lint run       # lint and gofmt check (.golangci.yml)
 ```
 
 The integration tests run every command against a real Build Bruh API, which they start from its published image
-together with MariaDB, so they need Docker:
+together with PostgreSQL 18, so they need Docker. They run by hand, not on every push: in CI with the
+`integration.yml` workflow, or locally:
 
 ```sh
-go test -tags integration ./...
+gh workflow run integration.yml -R esistegalaber/build-bruh-cli [-f api_tag=sha-1a2b3c4]
+go test -count=1 -tags integration ./...
 ```
 
-`BRUH_ITEST_API_IMAGE` tests another API image, e.g. `ghcr.io/esistegalaber/build-bruh-api:pr-42`.
+`-count=1` makes Go run the tests instead of replaying a cached result, because the image behind a tag changes
+without Go noticing. `BRUH_ITEST_API_IMAGE` (or the workflow's `api_tag`) tests another API image: `main`, `sha-<7>`
+or a release, e.g. `ghcr.io/esistegalaber/build-bruh-api:1.2.3`.
 
 ## API contract
 
