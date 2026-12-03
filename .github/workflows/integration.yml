@@ -1,0 +1,31 @@
+name: Integration tests
+
+# On demand only: gh workflow run integration.yml -R esistegalaber/build-bruh-cli [-f api_tag=...]
+on:
+  workflow_dispatch:
+    inputs:
+      api_tag:
+        description: 'build-bruh-api image tag: main, sha-<7> or a release X.Y.Z'
+        required: false
+        default: main
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    name: Integration tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The Go version comes from go.mod, which Dependabot keeps up to date
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # The tests start PostgreSQL 18 and the pulled API image (internal/itest); the runner has Docker.
+      # -count=1: run the tests instead of replaying a cached result, the image behind a tag changes without Go noticing
+      - name: Test
+        env:
+          BRUH_ITEST_API_IMAGE: ghcr.io/esistegalaber/build-bruh-api:${{ inputs.api_tag }}
+        run: go test -count=1 -race -tags integration ./...

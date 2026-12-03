@@ -1,9 +1,9 @@
 //go:build integration
 
-// Package itest starts a real Build Bruh API for the integration tests, which run in CI and with
-// `go test -tags integration ./...` (they need Docker).
+// Package itest starts a real Build Bruh API for the integration tests, which run by hand (the integration
+// workflow in CI, or `go test -count=1 -tags integration ./...` locally) and need Docker.
 //
-// A test package calls Run from its TestMain: it starts MariaDB and the published API image once, runs the
+// A test package calls Run from its TestMain: it starts PostgreSQL 18 and the published API image once, runs the
 // package's tests against them and stops both. The tests get the API's URL from URL and create their own data
 // under unique names (Name), so they don't depend on each other or on an empty database.
 package itest
@@ -23,14 +23,14 @@ import (
 )
 
 const (
-	// DefaultAPIImage is the API under test. BRUH_ITEST_API_IMAGE overrides it, e.g. with a pr-<N> tag.
+	// DefaultAPIImage is the API under test. BRUH_ITEST_API_IMAGE overrides it, e.g. with a sha-<7> tag or a release.
 	DefaultAPIImage = "ghcr.io/esistegalaber/build-bruh-api:main"
 	apiImageEnv     = "BRUH_ITEST_API_IMAGE"
 
-	mariaDBImage = "mariadb:10.10"
-	database     = "build_bruh"
-	dbUser       = "bruh"
-	dbPassword   = "bruh"
+	postgresImage = "postgres:18"
+	database      = "build_bruh"
+	dbUser        = "bruh"
+	dbPassword    = "bruh"
 
 	// The API image is amd64 only and runs emulated on Apple Silicon, where its start (Flyway) takes a while.
 	platform       = "linux/amd64"
@@ -68,7 +68,7 @@ type stack struct {
 	network    *testcontainers.DockerNetwork
 }
 
-// start runs MariaDB and the API on one network, with the aliases db and api, and waits until the API is ready.
+// start runs PostgreSQL 18 and the API on one network, with the aliases db and api, and waits until the API is ready.
 func start(ctx context.Context) (*stack, error) {
 	s := &stack{}
 	var err error
@@ -78,16 +78,15 @@ func start(ctx context.Context) (*stack, error) {
 
 	db, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: testcontainers.ContainerRequest{
-			Image: mariaDBImage,
+			Image: postgresImage,
 			Env: map[string]string{
-				"MARIADB_DATABASE":      database,
-				"MARIADB_USER":          dbUser,
-				"MARIADB_PASSWORD":      dbPassword,
-				"MARIADB_ROOT_PASSWORD": dbPassword,
+				"POSTGRES_DB":       database,
+				"POSTGRES_USER":     dbUser,
+				"POSTGRES_PASSWORD": dbPassword,
 			},
 			Networks:       []string{s.network.Name},
 			NetworkAliases: map[string][]string{s.network.Name: {"db"}},
-			WaitingFor: wait.ForExec([]string{"healthcheck.sh", "--connect", "--innodb_initialized"}).
+			WaitingFor: wait.ForExec([]string{"pg_isready", "-h", "127.0.0.1", "-U", dbUser, "-d", database}).
 				WithStartupTimeout(startupTimeout).WithPollInterval(time.Second),
 		},
 		Started: true,
@@ -109,7 +108,7 @@ func start(ctx context.Context) (*stack, error) {
 			ImagePlatform:   platform,
 			AlwaysPullImage: true, // tags like main move
 			Env: map[string]string{
-				"SPRING_DATASOURCE_URL":      "jdbc:mariadb://db:3306/" + database,
+				"SPRING_DATASOURCE_URL":      "jdbc:postgresql://db:5432/" + database,
 				"SPRING_DATASOURCE_USERNAME": dbUser,
 				"SPRING_DATASOURCE_PASSWORD": dbPassword,
 			},
