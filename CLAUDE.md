@@ -14,4 +14,5 @@ Layout: `cmd/bruh/` holds only `main`; the command tree is in `internal/cli/`; t
 - **Generated files:** never edit `api/build-bruh-api.yaml` or `internal/api/client.gen.go`; regenerate the client with `go generate ./internal/api`. Both are pinned to LF line endings (`.gitattributes`), because CI compares the regenerated client with the committed one.
 - **No cgo:** every target builds with `CGO_ENABLED=0`, so don't add a dependency that needs cgo. Keep dependencies few (no viper).
 - No Makefile, because Windows has no `make`: the `go` commands are the build.
+- **The Team's token** comes from `BRUH_TOKEN` or `--token-file` and is sent as a Bearer token by `options.connect`, so a command adds nothing. Never print it, and never take it as a flag value (it would leak into `ps` and CI logs). Integration tests get theirs from `itest.Token()`, which needs an API image with auth.
 - Environment variables start with `BRUH_`; a flag beats its variable.

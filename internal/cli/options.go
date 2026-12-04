@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -23,10 +25,13 @@ const (
 
 // options are the persistent flags of the root command, shared by every command.
 type options struct {
-	url     string
-	output  string
-	caCert  string
-	timeout time.Duration
+	url    string
+	output string
+	caCert string
+	// tokenFile is the file with the Team's token. The token itself is never a flag value, because a flag shows up in
+	// ps, in the shell history and in CI logs.
+	tokenFile string
+	timeout   time.Duration
 }
 
 func (o *options) addFlags(root *cobra.Command) {
@@ -34,6 +39,7 @@ func (o *options) addFlags(root *cobra.Command) {
 	flags.StringVar(&o.url, "url", "", "root URL of the Build Bruh instance, e.g. https://bruh.example.com (or $"+envURL+")")
 	flags.StringVarP(&o.output, "output", "o", outputText, "output format: text or json")
 	flags.StringVar(&o.caCert, "ca-cert", "", "PEM file with a CA certificate to trust in addition to the system's (or $"+envCACert+")")
+	flags.StringVar(&o.tokenFile, "token-file", "", "file with the Team's token, sent as a Bearer token (or set $"+envToken+" to the token)")
 	flags.DurationVar(&o.timeout, "timeout", defaultTimeout, "how long to wait for the API before giving up (exit code 3)")
 }
 
@@ -66,12 +72,47 @@ func (o *options) connect(cmd *cobra.Command) (*instance, error) {
 		}
 		transport.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 	}
+	token, err := o.token(cmd)
+	if err != nil {
+		return fail("%s", err)
+	}
 	httpClient := &http.Client{Transport: transport, Timeout: o.timeout}
-	client, err := api.NewClientWithResponses(base, api.WithHTTPClient(httpClient))
+	client, err := api.NewClientWithResponses(base, api.WithHTTPClient(httpClient), api.WithRequestEditorFn(bearer(token)))
 	if err != nil {
 		return fail("invalid --url %q: %s", rawURL, err)
 	}
 	return &instance{client: client, url: base, timeout: o.timeout, output: o.output, commandPath: path}, nil
+}
+
+// token is the Team's token: the content of --token-file if that was given, else $BRUH_TOKEN, trimmed.
+func (o *options) token(cmd *cobra.Command) (string, error) {
+	if cmd.Flags().Changed("token-file") {
+		content, err := os.ReadFile(o.tokenFile)
+		if err != nil {
+			var pathErr *os.PathError
+			if errors.As(err, &pathErr) {
+				err = pathErr.Err
+			}
+			return "", fmt.Errorf("invalid --token-file \"%s\": %w", o.tokenFile, err)
+		}
+		token := strings.TrimSpace(string(content))
+		if token == "" {
+			return "", fmt.Errorf("invalid --token-file \"%s\": the file is empty", o.tokenFile)
+		}
+		return token, nil
+	}
+	if token := strings.TrimSpace(os.Getenv(envToken)); token != "" {
+		return token, nil
+	}
+	return "", errors.New("no token: set " + envToken + " or pass --token-file")
+}
+
+// bearer sends the token with every request of the generated client.
+func bearer(token string) api.RequestEditorFn {
+	return func(_ context.Context, req *http.Request) error {
+		req.Header.Set("Authorization", "Bearer "+token)
+		return nil
+	}
 }
 
 // fromFlagOrEnv is the flag's value if it was given, else the variable's, else the flag's default.

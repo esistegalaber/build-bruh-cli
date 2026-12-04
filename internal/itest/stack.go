@@ -10,10 +10,16 @@ package itest
 
 import (
 	"context"
+	cryptorand "crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"net/http"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,7 +38,7 @@ const (
 	dbUser        = "bruh"
 	dbPassword    = "bruh"
 
-	// The API image is amd64 only and runs emulated on Apple Silicon, where its start (Flyway) takes a while.
+	// The published API image is amd64 only and runs emulated on Apple Silicon, where its start (Flyway) takes a while.
 	platform       = "linux/amd64"
 	startupTimeout = 4 * time.Minute
 )
@@ -42,8 +48,11 @@ var apiURL string
 // URL is the root URL of the API that Run started.
 func URL() string { return apiURL }
 
-// Token is the secret of a token of the Team the tests work in. Not implemented yet: it returns no token.
-func Token() string { return "" }
+var token string
+
+// Token is the secret of a token of the Team the tests work in, made by Run after the API started. The tests pass it
+// to bruh in BRUH_TOKEN.
+func Token() string { return token }
 
 // Name returns a name that is unique to this run, e.g. t-3f9a1c2b, for projects the tests create.
 func Name(prefix string) string {
@@ -62,11 +71,13 @@ func Run(m *testing.M) int {
 	}
 	defer stack.stop(ctx)
 	apiURL = stack.url
+	token = stack.token
 	return m.Run()
 }
 
 type stack struct {
 	url        string
+	token      string
 	containers []testcontainers.Container
 	network    *testcontainers.DockerNetwork
 }
@@ -105,11 +116,17 @@ func start(ctx context.Context) (*stack, error) {
 	if image == "" {
 		image = DefaultAPIImage
 	}
+	// A tag like main moves, so the image is pulled, and the published image is amd64 only. An image that
+	// BRUH_ITEST_API_IMAGE names and that exists locally (e.g. one built from a branch) is used as it is.
+	pull, imagePlatform := true, platform
+	if os.Getenv(apiImageEnv) != "" && existsLocally(ctx, image) {
+		pull, imagePlatform = false, ""
+	}
 	api, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: testcontainers.ContainerRequest{
 			Image:           image,
-			ImagePlatform:   platform,
-			AlwaysPullImage: true, // tags like main move
+			ImagePlatform:   imagePlatform,
+			AlwaysPullImage: pull,
 			Env: map[string]string{
 				"SPRING_DATASOURCE_URL":      "jdbc:postgresql://db:5432/" + database,
 				"SPRING_DATASOURCE_USERNAME": dbUser,
@@ -141,7 +158,50 @@ func start(ctx context.Context) (*stack, error) {
 		return s, err
 	}
 	s.url = fmt.Sprintf("http://%s:%s", host, port.Port())
+	if s.token, err = seedToken(ctx, db); err != nil {
+		return s, fmt.Errorf("cannot seed the Team's token: %w", err)
+	}
 	return s, nil
+}
+
+// existsLocally reports whether the Docker daemon has the image already.
+func existsLocally(ctx context.Context, image string) bool {
+	provider, err := testcontainers.NewDockerProvider()
+	if err != nil {
+		return false
+	}
+	defer func() { _ = provider.Close() }()
+	_, err = provider.Client().ImageInspect(ctx, image)
+	return err == nil
+}
+
+// seedToken inserts a user, a Team and a token into the database, as the API's schema has them, and returns the
+// token's secret. The secret is random for every run and only its SHA-256 as hex is stored, as the API does it.
+func seedToken(ctx context.Context, db testcontainers.Container) (string, error) {
+	raw := make([]byte, 32)
+	if _, err := cryptorand.Read(raw); err != nil {
+		return "", err
+	}
+	secret := "bruh_" + base64.RawURLEncoding.EncodeToString(raw)
+	sum := sha256.Sum256([]byte(secret))
+	sql := fmt.Sprintf(`
+with u as (
+  insert into app_user (provider, provider_user_id, login, created_at, last_sign_in_at)
+  values ('itest', 1, 'itest-user', now(), now()) returning id),
+t as (
+  insert into team (provider, provider_id, login, created_at)
+  values ('itest', 1, 'itest-team', now()) returning id)
+insert into token (team_id, name, prefix, secret_hash, created_by, created_at)
+select t.id, 'itest', '%s', '%s', u.id, now() from t, u`, secret[len("bruh_"):len("bruh_")+8], hex.EncodeToString(sum[:]))
+	code, out, err := db.Exec(ctx, []string{"psql", "-v", "ON_ERROR_STOP=1", "-U", dbUser, "-d", database, "-c", sql})
+	if err != nil {
+		return "", err
+	}
+	if code != 0 {
+		msg, _ := io.ReadAll(out)
+		return "", fmt.Errorf("psql exited with %d: %s", code, strings.TrimSpace(string(msg)))
+	}
+	return secret, nil
 }
 
 // stop removes the containers (the API first) and the network.

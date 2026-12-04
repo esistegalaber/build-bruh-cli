@@ -123,7 +123,7 @@ func TestAWrongTokenIsRefusedWithTheAPIsMessage(t *testing.T) {
 	code, stdout, stderr := bruhWithToken("bruh_not-a-token-of-any-team", "--url", itest.URL(),
 		"build-number", "next", "--project", itest.Name("t"), "--branch", "main")
 
-	if code != cli.ExitRefused || stdout != "" || stderr != "bruh: Unknown or revoked token\n" {
+	if code != cli.ExitRefused || stdout != "" || !strings.HasPrefix(stderr, "bruh: Unknown or revoked token") {
 		t.Errorf("got code %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 }

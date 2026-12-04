@@ -29,7 +29,7 @@ func NewRootCommand() *cobra.Command {
 			"An error is one line on stderr. The exit code tells a pipeline what to do:\n" +
 			"  0  success\n" +
 			"  1  refused: the API answered 4xx (or something bruh can't parse); retrying won't help\n" +
-			"  2  usage or configuration: bad flags, no or a bad instance URL, a rejected TLS certificate\n" +
+			"  2  usage or configuration: bad flags, no or a bad instance URL, no token, a rejected TLS certificate\n" +
 			"  3  unavailable: no connection, a timeout or a 5xx; retrying may help",
 		Version: Version(),
 		// Errors are printed by Run, as one line, and a failing command doesn't print its usage
