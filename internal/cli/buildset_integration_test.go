@@ -16,7 +16,7 @@ import (
 // registerBuild creates a build through the API directly and returns it with its id.
 func registerBuild(t *testing.T, project, branch string, number int64, labels map[string]string) api.IBuild {
 	t.Helper()
-	client, err := api.NewClientWithResponses(itest.URL())
+	client, err := api.NewClientWithResponses(itest.URL(), withTeamToken())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func registerBuild(t *testing.T, project, branch string, number int64, labels ma
 
 func saveBuildSet(t *testing.T, name string, templates ...api.IBuildTemplate) {
 	t.Helper()
-	client, err := api.NewClientWithResponses(itest.URL())
+	client, err := api.NewClientWithResponses(itest.URL(), withTeamToken())
 	if err != nil {
 		t.Fatal(err)
 	}

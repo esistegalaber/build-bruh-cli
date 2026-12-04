@@ -14,11 +14,15 @@ import (
 	"time"
 )
 
-// bruh runs the command line against the instance in url, with no variables from the environment.
+// testToken is the Team's token the helpers set, since every command needs one.
+const testToken = "bruh_test"
+
+// bruh runs the command line against the instance in url, with a token and no other variables from the environment.
 func bruh(t *testing.T, args ...string) (code int, stdout, stderr string) {
 	t.Helper()
 	t.Setenv(envURL, "")
 	t.Setenv(envCACert, "")
+	t.Setenv(envToken, testToken)
 	return runBruh(args...)
 }
 
@@ -293,6 +297,7 @@ func TestEnvironmentVariablesStandInForFlags(t *testing.T) {
 	other, otherLast := serve(t, 200, "application/json", `{"number":9}`)
 	target := []string{"build-number", "next", "--project", "p", "--branch", "b"}
 
+	t.Setenv(envToken, testToken)
 	t.Setenv(envURL, srv.URL)
 	code, stdout, _ := runBruh(target...)
 	if code != 0 || stdout != "8\n" || last.path == "" {
@@ -352,6 +357,7 @@ func TestCACertificateAddsToTheSystemPool(t *testing.T) {
 		}
 	})
 	t.Run("BRUH_CA_CERT", func(t *testing.T) {
+		t.Setenv(envToken, testToken)
 		t.Setenv(envCACert, caFile)
 		code, stdout, stderr := runBruh(target...)
 

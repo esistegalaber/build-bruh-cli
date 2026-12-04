@@ -153,6 +153,7 @@ func TestRegisterFromAFileAndFromStandardInput(t *testing.T) {
 		root.SetOut(&out)
 		root.SetArgs([]string{"build", "register", "--url", srv.URL, "--file", "-"})
 		t.Setenv(envURL, "")
+		t.Setenv(envToken, testToken)
 
 		err := root.Execute()
 

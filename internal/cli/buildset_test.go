@@ -215,6 +215,7 @@ func TestVerifyReadsTemplatesFromAFileOrStdin(t *testing.T) {
 	}
 
 	t.Setenv(envURL, "")
+	t.Setenv(envToken, testToken)
 	var out, errOut strings.Builder
 	root := NewRootCommand()
 	root.SetArgs([]string{"build-set", "verify", "--url", api.srv.URL, "--file", "-"})

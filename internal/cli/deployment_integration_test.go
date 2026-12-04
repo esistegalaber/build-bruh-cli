@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -19,11 +20,19 @@ import (
 // depAPIClient is the generated client, for the data a test needs that no command creates (yet).
 func depAPIClient(t *testing.T) *api.ClientWithResponses {
 	t.Helper()
-	client, err := api.NewClientWithResponses(itest.URL())
+	client, err := api.NewClientWithResponses(itest.URL(), withTeamToken())
 	if err != nil {
 		t.Fatal(err)
 	}
 	return client
+}
+
+// withTeamToken makes the generated client send the token of the Team the harness made, as bruh does.
+func withTeamToken() api.ClientOption {
+	return api.WithRequestEditorFn(func(_ context.Context, req *http.Request) error {
+		req.Header.Set("Authorization", "Bearer "+itest.Token())
+		return nil
+	})
 }
 
 // depRegisterBuild creates a build through the API and returns it, with its id.

@@ -42,6 +42,9 @@ var apiURL string
 // URL is the root URL of the API that Run started.
 func URL() string { return apiURL }
 
+// Token is the secret of a token of the Team the tests work in. Not implemented yet: it returns no token.
+func Token() string { return "" }
+
 // Name returns a name that is unique to this run, e.g. t-3f9a1c2b, for projects the tests create.
 func Name(prefix string) string {
 	return fmt.Sprintf("%s-%08x", prefix, rand.Uint32())

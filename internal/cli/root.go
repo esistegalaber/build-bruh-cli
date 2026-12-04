@@ -11,6 +11,7 @@ import (
 const (
 	envURL    = "BRUH_URL"
 	envCACert = "BRUH_CA_CERT"
+	envToken  = "BRUH_TOKEN"
 )
 
 const defaultTimeout = 30 * time.Second
