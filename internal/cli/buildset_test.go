@@ -13,7 +13,7 @@ import (
 const (
 	resolvedSet = `{"name":"staging","builds":{
 		"ui":{"id":8,"project":"ui","branch":"main","buildNumber":3},
-		"backend":{"id":5,"project":"backend","branch":"main","buildNumber":17,"labels":[{"key":"qa","value":"passed"}]}}}`
+		"backend":{"id":5,"project":"backend","branch":"main","buildNumber":17,"data":{"qa":"passed"}}}}`
 	stagingTemplate = `{"id":1,"name":"staging","buildTemplates":[
 		{"project":"ui","branch":"main"},{"project":"backend","branch":"main"},{"project":"docs","branch":"main"}]}`
 )
@@ -78,10 +78,10 @@ func TestResolveAsJSONIsAnArraySortedByProject(t *testing.T) {
 	var builds []struct {
 		Project     string
 		BuildNumber int64
-		Labels      []struct{ Key, Value string }
+		Data        map[string]any
 	}
 	if err := json.Unmarshal([]byte(stdout), &builds); err != nil || len(builds) != 2 ||
-		builds[0].Project != "backend" || builds[1].Project != "ui" || builds[0].Labels[0].Key != "qa" {
+		builds[0].Project != "backend" || builds[1].Project != "ui" || builds[0].Data["qa"] != "passed" {
 		t.Errorf("stdout %q (%v)", stdout, err)
 	}
 	if !strings.HasPrefix(stdout, "[\n  {\n") {
