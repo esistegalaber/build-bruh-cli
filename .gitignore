@@ -9,3 +9,4 @@ coverage.out
 .DS_Store
 .idea/
 .vscode/
+build-bruh-cli.iml
