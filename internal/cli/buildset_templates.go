@@ -11,9 +11,9 @@ import (
 	"github.com/esistegalaber/build-bruh-cli/internal/api"
 )
 
-const templateLabelPrefix = "label."
+const templateDataPrefix = "data."
 
-// parseTemplateFlag turns one --template value, "project=<p>,branch=<b>[,build-number=<n>][,label.<key>=<value>...]",
+// parseTemplateFlag turns one --template value, "project=<p>,branch=<b>[,build-number=<n>][,data.<key>=<value>...]",
 // into an IBuildTemplate. It splits at the commas, then each field at its first "=", so a value may hold an "=".
 // Any problem is a usage error.
 func parseTemplateFlag(commandPath, value string) (api.IBuildTemplate, error) {
@@ -22,7 +22,7 @@ func parseTemplateFlag(commandPath, value string) (api.IBuildTemplate, error) {
 	}
 	var project, branch string
 	var number *int64
-	labels := map[string]string{}
+	data := map[string]any{}
 	seen := map[string]bool{}
 	for _, field := range strings.Split(value, ",") {
 		key, val, found := strings.Cut(field, "=")
@@ -35,8 +35,8 @@ func parseTemplateFlag(commandPath, value string) (api.IBuildTemplate, error) {
 			return bad("%q has no key", field)
 		}
 		if seen[key] {
-			if strings.HasPrefix(key, templateLabelPrefix) {
-				return bad("duplicate label key %q", strings.TrimPrefix(key, templateLabelPrefix))
+			if strings.HasPrefix(key, templateDataPrefix) {
+				return bad("duplicate data key %q", strings.TrimPrefix(key, templateDataPrefix))
 			}
 			return bad("duplicate field %q", key)
 		}
@@ -52,14 +52,14 @@ func parseTemplateFlag(commandPath, value string) (api.IBuildTemplate, error) {
 				return bad("build-number %q is not a positive number", val)
 			}
 			number = &n
-		case strings.HasPrefix(key, templateLabelPrefix):
-			labelKey := strings.TrimPrefix(key, templateLabelPrefix)
-			if labelKey == "" {
-				return bad("%q has an empty label key", field)
+		case strings.HasPrefix(key, templateDataPrefix):
+			dataKey := strings.TrimPrefix(key, templateDataPrefix)
+			if dataKey == "" {
+				return bad("%q has an empty data key", field)
 			}
-			labels[labelKey] = val
+			data[dataKey] = val
 		default:
-			return bad("unknown field %q (use project, branch, build-number or label.<key>)", key)
+			return bad("unknown field %q (use project, branch, build-number or data.<key>)", key)
 		}
 	}
 	if project == "" {
@@ -69,8 +69,8 @@ func parseTemplateFlag(commandPath, value string) (api.IBuildTemplate, error) {
 		return bad("branch is required")
 	}
 	template := api.IBuildTemplate{Project: &project, Branch: &branch, BuildNumber: number}
-	if len(labels) > 0 {
-		template.Labels = &labels
+	if len(data) > 0 {
+		template.Data = &data
 	}
 	return template, nil
 }

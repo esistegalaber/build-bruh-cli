@@ -35,7 +35,7 @@ func newBuildSetResolveCommand(o *options) *cobra.Command {
 		Use:   "resolve",
 		Short: "Print the builds a build set resolves to",
 		Long: "Print the builds a build set resolves to: per project, the build its template selects (the pinned build number, " +
-			"else the latest build of the branch carrying all the labels). An unknown build set exits 1." + resultHelp,
+			"else the latest build of the branch whose data contains all the template's data). An unknown build set exits 1." + resultHelp,
 		Example: "  bruh build-set resolve --name staging\n" +
 			"  bruh build-set resolve --name staging --require-all | while IFS=$'\\t' read -r project branch number id; do ...; done",
 		Args: noArgs,
@@ -90,11 +90,11 @@ func newBuildSetVerifyCommand(o *options) *cobra.Command {
 		Use:   "verify",
 		Short: "Print the builds ad-hoc build templates would select",
 		Long: "Print the builds ad-hoc build templates would select, without saving them. Give a --template per project.\n" +
-			"A template is \"project=<p>,branch=<b>[,build-number=<n>][,label.<key>=<value>...]\": project and branch are\n" +
-			"required; build-number pins a build, else the latest build of the branch carrying all the labels is selected.\n" +
+			"A template is \"project=<p>,branch=<b>[,build-number=<n>][,data.<key>=<value>...]\": project and branch are\n" +
+			"required; build-number pins a build, else the latest build of the branch whose data contains all the template's data is selected.\n" +
 			"A field is split at its first \"=\", so a value may hold an \"=\", but not a comma. For values with commas,\n" +
 			"--file takes a JSON list of build templates (the API's IBuildTemplate) instead of --template; '-' reads stdin." + resultHelp,
-		Example: "  bruh build-set verify --template project=backend,branch=main,label.qa=passed --template project=ui,branch=main\n" +
+		Example: "  bruh build-set verify --template project=backend,branch=main,data.qa=passed --template project=ui,branch=main\n" +
 			"  bruh build-set verify --file templates.json --require-all",
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -121,7 +121,7 @@ func newBuildSetVerifyCommand(o *options) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringArrayVar(&templateFlags, "template", nil,
-		"build template project=<p>,branch=<b>[,build-number=<n>][,label.<key>=<value>...], repeatable")
+		"build template project=<p>,branch=<b>[,build-number=<n>][,data.<key>=<value>...], repeatable")
 	cmd.Flags().StringVar(&file, "file", "", "JSON list of build templates, instead of --template; '-' reads stdin")
 	cmd.Flags().BoolVar(&requireAll, "require-all", false, "exit 1 if a template matches no build, instead of only warning")
 	return cmd

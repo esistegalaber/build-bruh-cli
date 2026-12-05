@@ -95,22 +95,31 @@ not affected.
 
 ### Builds
 
-A pipeline registers a build under a number it has drawn, labels it as it passes checks and looks builds up.
-All input comes as flags, so nothing needs quoting JSON in bash, `cmd` or PowerShell. `--label key=value` splits
-at the first `=` (a value may contain `=`) and may be repeated.
+A pipeline registers a build under a number it has drawn, merges data into it as it passes checks and looks builds up.
+A build's `data` is a free JSON object (the git commit, the Docker image, test results). It is given one way per call:
+
+- `--data key=value`, repeatable: flat strings. It splits at the first `=` (a value may contain `=`), the key is taken
+  literally (`git.sha=x` is the key `"git.sha"`), and a key given twice exits `2`. Nothing needs quoting JSON in bash,
+  `cmd` or PowerShell.
+- `--data-json '{"tests":{"passed":120},"ok":true}'`: one JSON object, with its types and nesting.
+- `--data-file <path>`, or `--data-file -` for standard input: a JSON object from a file.
+
+More than one of the three, a JSON value that isn't an object, invalid JSON, a pair without `=` or with an empty key
+exits `2`. The API refuses more than 64 KiB of data (exit code `1`).
 
 ```sh
 # Register a build; it prints the new build's id (-o json: the whole build)
 N=$(bruh build-number next --url https://bruh.example.com --project backend --branch "$CI_COMMIT_BRANCH")
 ID=$(bruh build register --url https://bruh.example.com --project backend --branch "$CI_COMMIT_BRANCH" \
-  --build-number "$N" --label git-sha="$CI_COMMIT_SHA" --label docker-image=backend:"$N")
+  --build-number "$N" --data git-sha="$CI_COMMIT_SHA" --data docker-image=backend:"$N")
 
-# Add labels to it, by id or by project, branch and build number (it prints the id)
-bruh build label --url https://bruh.example.com --id "$ID" --label qa=passed
-bruh build label --url https://bruh.example.com --project backend --branch main --build-number 17 --label qa=passed
+# Merge data into it, by id or by project, branch and build number (it prints the id)
+bruh build merge-data --url https://bruh.example.com --id "$ID" --data qa=passed
+bruh build merge-data --url https://bruh.example.com --project backend --branch main --build-number 17 \
+  --data-json '{"tests":{"passed":120}}'
 
-# The latest build of a branch that carries qa=passed: one line "project branch number id", tab-separated
-bruh build search --url https://bruh.example.com --project backend --branch main --label qa=passed --limit 1
+# The latest build of a branch whose data contains qa=passed: one line "project branch number id", tab-separated
+bruh build search --url https://bruh.example.com --project backend --branch main --data qa=passed --limit 1
 
 # Builds 40 to 50, oldest first, every page; -o json prints one JSON array
 bruh build search --url https://bruh.example.com --project backend --from 40 --to 50 --order asc --all
@@ -118,17 +127,17 @@ bruh build search --url https://bruh.example.com --project backend --from 40 --t
 
 - **`build register`** needs `--project`, `--branch` and `--build-number`. A build with the same project, branch and
   number is refused (exit code `1`).
-- **`build label`** needs exactly one way to choose the build: `--id`, or all of `--project`, `--branch` and
-  `--build-number` (exit code `1`, `bruh: no build ...`, if there is none). A label key may be given once, since the
-  API keeps one value per key.
-- **`build search`** has the filters `--project`, `--branch` and `--label`, which matches builds that carry **any** of
-  the labels given, not all of them. `--from` and `--to` are inclusive build numbers. Results are sorted by
+- **`build merge-data`** needs exactly one way to choose the build: `--id`, or all of `--project`, `--branch` and
+  `--build-number` (exit code `1`, `bruh: no build ...`, if there is none), and some data to merge. Keys sent overwrite,
+  nested objects merge, other keys stay.
+- **`build search`** has the filters `--project`, `--branch` and the data flags, which match builds whose `data`
+  contains **all** of the filter, at any depth, with exact values (case-sensitive strings, types count). `--from` and `--to` are inclusive build numbers. Results are sorted by
   `--sort` (default `buildNumber`) and `--order asc|desc` (default `desc`). `--limit N` (default `10`) caps the
   number of builds and `--all` prints every match. No match prints nothing (`[]` with `-o json`) and exits `0`.
 - **`--file <path>`**, or `--file -` for standard input, takes JSON in the API's shape instead of the field flags:
-  an `IBuild` for `register`, an object of keys and values for `label` (the build is still chosen with
-  `--id` or `--project`, `--branch` and `--build-number`) and an `IBuildSearch` for `search`, whose `page` and
-  `pageSize` pick the one page fetched. A file together with field flags is a usage error (exit code `2`).
+  an `IBuild` for `register` and an `IBuildSearch` for `search`, whose `page` and
+  `pageSize` pick the one page fetched. A file together with field flags (data flags included) is a usage error
+  (exit code `2`). `merge-data` has no `--file`: `--data-file` is its file.
 
 ### Build sets
 
@@ -148,17 +157,18 @@ done
 
 # What would these templates select? One --template per project
 bruh build-set verify \
-  --template project=backend,branch=main,label.qa=passed \
+  --template project=backend,branch=main,data.qa=passed \
   --template project=ui,branch=main,build-number=3
 ```
 
-- **Templates:** a `--template` is `project=<p>,branch=<b>[,build-number=<n>][,label.<key>=<value>...]`, split at the
-  commas, then each field at its first `=`, so a label value may contain `=`. `project` and `branch` are required;
-  `build-number` pins a build, otherwise the latest build of the branch carrying all the labels is selected. An unknown
-  key, a missing field or a repeated label key exits `2`.
+- **Templates:** a `--template` is `project=<p>,branch=<b>[,build-number=<n>][,data.<key>=<value>...]`, split at the
+  commas, then each field at its first `=`, so a data value may contain `=`. `project` and `branch` are required;
+  `build-number` pins a build, otherwise the latest build of the branch whose data contains all the `data.` fields is
+  selected. An unknown key (`label.<key>` too), a missing field or a repeated data key exits `2`. The data is flat
+  strings; typed or nested data goes through `--file`.
 - **No commas in values:** `--template` can't carry a comma in a value. For that, `--file <path>` (`--file -` reads
   stdin) takes a JSON list of the API's `IBuildTemplate` instead of `--template`; giving both exits `2`.
-  The file is `[{"project": "backend", "branch": "main", "labels": {"note": "a,b"}}]`.
+  The file is `[{"project": "backend", "branch": "main", "data": {"note": "a,b", "tests": {"passed": 120}}}]`.
 - **Missing projects:** the API leaves out a template that matches no build, so a pipeline could deploy an incomplete
   set. `bruh` names each such project on stderr, `bruh: warning: no build matches the template for project <project>`,
   and still exits `0`. With `--require-all` each one is an error line instead, `bruh: no build matches the template for
@@ -168,13 +178,14 @@ bruh build-set verify \
 
 ### Deployments
 
-After deploying, a pipeline records which builds went to which server; after its tests it labels the deployed builds.
+After deploying, a pipeline records which builds went to which server; after its tests it merges data into the deployed builds.
 The builds are given by their ids (`bruh build search` and `bruh build-set resolve` print them).
 
 ```sh
 # Record a deployment and keep its id. The builds come from --build-id (repeatable), --builds-from (a JSON array of
-# builds, or an object with "builds"; - reads stdin) or both, without duplicates. --label labels the deployment itself.
-D=$(bruh deployment record --url https://bruh.example.com --server prod-01 --build-id 12 --build-id 13 --label triggered-by=release)
+# builds, or an object with "builds"; - reads stdin) or both, without duplicates. --data (or --data-json, --data-file)
+# is the data of the deployment itself.
+D=$(bruh deployment record --url https://bruh.example.com --server prod-01 --build-id 12 --build-id 13 --data triggered-by=release)
 
 # Deploy a build set: resolve it, record what it resolved to
 bruh build-set resolve --url https://bruh.example.com --name staging -o json \
@@ -188,20 +199,20 @@ bruh deployment current --url https://bruh.example.com --server staging-01 -o js
 # A server without a deployment makes it exit 1.
 bruh deployment current --url https://bruh.example.com --server staging-01
 
-# After the tests: label every build of the deployment, chosen by --id or by --server (its current deployment)
-bruh deployment label-builds --url https://bruh.example.com --server staging-01 --label qa=passed
-bruh deployment label-builds --url https://bruh.example.com --id "$D" --label qa=passed --label suite=smoke
+# After the tests: merge data into every build of the deployment, chosen by --id or by --server (its current deployment)
+bruh deployment merge-data --url https://bruh.example.com --server staging-01 --data qa=passed
+bruh deployment merge-data --url https://bruh.example.com --id "$D" --data qa=passed --data suite=smoke
 ```
 
-- `record` and `label-builds` print the deployment's id; with `-o json` the deployment. `current -o json` prints the
-  whole deployment (`id`, `deployedAt`, `builds`, `labels`).
+- `record` and `merge-data` print the deployment's id; with `-o json` the deployment. `current -o json` prints the
+  whole deployment (`id`, `deployedAt`, `builds`, `data`).
 - **The API skips a build id it doesn't know**, and still records the deployment. `record` names each skipped id on
   stderr (`bruh: warning: build 13 not found, not recorded`) and exits `0`; with `--require-all` it prints
   `bruh: build 13 not found, not recorded` for each and exits `1`, with nothing on stdout. Either way the deployment is recorded.
-- `--label` splits at the first `=`, so a value may contain `=`. A key given twice is sent twice.
-- `--file` takes the whole deployment as JSON (`record`: `serverName`, `builds`, `labels`) or the labels (`label-builds`:
-  `[{"key":"qa","value":"passed"}]` or `{"qa":"passed"}`) instead of the flags; it can't be combined with them. `--file -`
-  reads stdin.
+- The data flags work as for builds (see Builds): `--data` (repeatable, a key once), `--data-json`, `--data-file`, one
+  way per call. `merge-data` merges into the data of every build of the deployment.
+- `record --file` takes the whole deployment as JSON (`serverName`, `builds`, `data`) instead of the flags; it can't be
+  combined with them (the data flags included). `--file -` reads stdin. `merge-data` has no `--file`.
 
 ## Prerequisites
 

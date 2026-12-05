@@ -47,7 +47,7 @@ func printBuilds(out io.Writer, format string, builds []listedBuild) error {
 	return nil
 }
 
-// printBuildID prints the id of a build, which is what `build label` and deployments need, or with -o json the
+// printBuildID prints the id of a build, which is what `build merge-data` and deployments need, or with -o json the
 // build as the API sent it.
 func printBuildID(out io.Writer, format string, body []byte, build *api.IBuild, serverURL string) error {
 	if build == nil || build.Id == nil {

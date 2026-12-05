@@ -25,14 +25,14 @@ type buildResponse interface {
 func newBuildCommand(o *options) *cobra.Command {
 	group := &cobra.Command{
 		Use:   "build",
-		Short: "Register, label and search builds",
-		Long: "Register, label and search builds.\n" +
-			"A pipeline draws a number with 'bruh build-number next', registers the build with it, labels the build\n" +
-			"as it passes checks, and looks builds up by project, branch, number or label.",
+		Short: "Register, add data to and search builds",
+		Long: "Register, add data to and search builds.\n" +
+			"A pipeline draws a number with 'bruh build-number next', registers the build with it, merges more data into\n" +
+			"the build as it passes checks, and looks builds up by project, branch, number or data.",
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	group.AddCommand(newBuildRegisterCommand(o), newBuildLabelCommand(o), newBuildSearchCommand(o))
+	group.AddCommand(newBuildRegisterCommand(o), newBuildMergeDataCommand(o), newBuildSearchCommand(o))
 	return group
 }
 
@@ -64,23 +64,25 @@ func missingFlags(cmd *cobra.Command, names ...string) []string {
 func newBuildRegisterCommand(o *options) *cobra.Command {
 	var project, branch, file string
 	var buildNumber int64
-	var labels []string
+	var data dataFlags
 	register := &cobra.Command{
 		Use:   "register",
 		Short: "Register a build",
-		Long: "Register a finished build of a project and branch under a build number, with optional labels.\n" +
-			"It prints the id of the new build, which 'bruh build label' and deployments use; with -o json it prints the build.\n" +
+		Long: "Register a finished build of a project and branch under a build number, with optional data.\n" +
+			"It prints the id of the new build, which 'bruh build merge-data' and deployments use; with -o json it prints the build.\n" +
 			"The build number is drawn beforehand: N=$(bruh build-number next --project backend --branch main).\n" +
 			"A build with the same project, branch and number already registered is refused (exit code 1).\n\n" +
-			"--label may be repeated. Instead of the flags, --file takes an IBuild as JSON (- for standard input);\n" +
-			"the file and the flags can't be combined.",
-		Example: "  bruh build register --project backend --branch main --build-number \"$N\" --label git-sha=\"$CI_COMMIT_SHA\"\n" +
+			"The data is free-form JSON, e.g. the git commit or the Docker image, given one way: --data key=value (repeatable,\n" +
+			"flat strings), --data-json with one JSON object, or --data-file with a JSON object (- for standard input).\n" +
+			"Instead of the flags, --file takes an IBuild as JSON (- for standard input); the file and the flags can't be combined.",
+		Example: "  bruh build register --project backend --branch main --build-number \"$N\" --data git-sha=\"$CI_COMMIT_SHA\"\n" +
+			"  bruh build register --project backend --branch main --build-number \"$N\" --data-json '{\"tests\":{\"passed\":120}}'\n" +
 			"  bruh build register --file build.json",
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			var build api.IBuild
 			if cmd.Flags().Changed("file") {
-				if err := fileExcludes(cmd, "project", "branch", "build-number", "label"); err != nil {
+				if err := fileExcludes(cmd, append([]string{"project", "branch", "build-number"}, dataFlagNames...)...); err != nil {
 					return err
 				}
 				if err := decodeFileFlag(cmd, file, &build); err != nil {
@@ -93,11 +95,14 @@ func newBuildRegisterCommand(o *options) *cobra.Command {
 				if project == "" || branch == "" {
 					return usageError(cmd.CommandPath(), "--project and --branch must not be empty")
 				}
-				parsed, err := parseLabels(cmd, labels)
+				given, err := data.parse(cmd)
 				if err != nil {
 					return err
 				}
-				build = api.IBuild{Project: project, Branch: branch, BuildNumber: buildNumber, Labels: buildLabels(parsed)}
+				build = api.IBuild{Project: project, Branch: branch, BuildNumber: buildNumber}
+				if given != nil {
+					build.Data = &given
+				}
 			}
 			in, err := o.connect(cmd)
 			if err != nil {
@@ -110,27 +115,28 @@ func newBuildRegisterCommand(o *options) *cobra.Command {
 	register.Flags().StringVar(&project, "project", "", "project name (required)")
 	register.Flags().StringVar(&branch, "branch", "", "branch name, e.g. \"$CI_COMMIT_BRANCH\" (required)")
 	register.Flags().Int64Var(&buildNumber, "build-number", 0, "the build number, e.g. from 'bruh build-number next' (required)")
-	register.Flags().StringArrayVar(&labels, "label", nil, "label as key=value, split at the first '='; repeatable")
+	data.add(register, "of the build")
 	register.Flags().StringVar(&file, "file", "", "an IBuild as JSON, from this file or - for standard input, instead of the flags above")
 	return register
 }
 
-func newBuildLabelCommand(o *options) *cobra.Command {
+func newBuildMergeDataCommand(o *options) *cobra.Command {
 	var id, buildNumber int64
-	var project, branch, file string
-	var labels []string
-	label := &cobra.Command{
-		Use:   "label",
-		Short: "Add labels to a build",
-		Long: "Add labels to a registered build, e.g. once it has passed further testing.\n" +
+	var project, branch string
+	var data dataFlags
+	merge := &cobra.Command{
+		Use:   "merge-data",
+		Short: "Merge data into a build",
+		Long: "Merge data into a registered build, e.g. once it has passed further testing. Keys sent overwrite, nested\n" +
+			"objects merge, other keys stay.\n" +
 			"Choose the build by --id, or by --project, --branch and --build-number (exactly one of the two); the second\n" +
 			"is looked up first and exits with code 1 if there is no such build.\n" +
 			"It prints the id of the build; with -o json it prints the updated build.\n\n" +
-			"--label may be repeated, but not with the same key twice (the API takes one value per key). Instead of\n" +
-			"--label, --file takes a JSON object of keys and values (- for standard input).",
-		Example: "  bruh build label --project backend --branch main --build-number \"$N\" --label qa=passed\n" +
-			"  bruh build label --id 42 --label qa=passed --label docker-image=backend:42\n" +
-			"  bruh build label --id 42 --file labels.json",
+			"The data is given one way: --data key=value (repeatable, flat strings, each key once), --data-json with one\n" +
+			"JSON object, or --data-file with a JSON object (- for standard input).",
+		Example: "  bruh build merge-data --project backend --branch main --build-number \"$N\" --data qa=passed\n" +
+			"  bruh build merge-data --id 42 --data qa=passed --data docker-image=backend:42\n" +
+			"  bruh build merge-data --id 42 --data-file data.json",
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			byID := cmd.Flags().Changed("id")
@@ -148,26 +154,9 @@ func newBuildLabelCommand(o *options) *cobra.Command {
 					return usageError(cmd.CommandPath(), "--project and --branch must not be empty")
 				}
 			}
-
-			toAdd := map[string]string{}
-			if cmd.Flags().Changed("file") {
-				if err := fileExcludes(cmd, "label"); err != nil {
-					return err
-				}
-				if err := decodeFileFlag(cmd, file, &toAdd); err != nil {
-					return err
-				}
-			} else {
-				parsed, err := parseLabels(cmd, labels)
-				if err != nil {
-					return err
-				}
-				if toAdd, err = labelMap(cmd, parsed); err != nil {
-					return err
-				}
-			}
-			if len(toAdd) == 0 {
-				return usageError(cmd.CommandPath(), "no labels to add: pass --label key=value or --file")
+			toMerge, err := data.dataToMerge(cmd)
+			if err != nil {
+				return err
 			}
 
 			in, err := o.connect(cmd)
@@ -179,17 +168,16 @@ func newBuildLabelCommand(o *options) *cobra.Command {
 					return err
 				}
 			}
-			resp, err := in.client.AddBuildLabelsWithResponse(cmd.Context(), id, toAdd)
+			resp, err := in.client.MergeBuildDataWithResponse(cmd.Context(), id, toMerge)
 			return in.printBuild(cmd, resp, err)
 		},
 	}
-	label.Flags().Int64Var(&id, "id", 0, "id of the build, as 'bruh build register' prints it")
-	label.Flags().StringVar(&project, "project", "", "project of the build, with --branch and --build-number")
-	label.Flags().StringVar(&branch, "branch", "", "branch of the build, with --project and --build-number")
-	label.Flags().Int64Var(&buildNumber, "build-number", 0, "build number of the build, with --project and --branch")
-	label.Flags().StringArrayVar(&labels, "label", nil, "label as key=value, split at the first '='; repeatable, each key once")
-	label.Flags().StringVar(&file, "file", "", "a JSON object of labels, from this file or - for standard input, instead of --label")
-	return label
+	merge.Flags().Int64Var(&id, "id", 0, "id of the build, as 'bruh build register' prints it")
+	merge.Flags().StringVar(&project, "project", "", "project of the build, with --branch and --build-number")
+	merge.Flags().StringVar(&branch, "branch", "", "branch of the build, with --project and --build-number")
+	merge.Flags().Int64Var(&buildNumber, "build-number", 0, "build number of the build, with --project and --branch")
+	data.add(merge, "to merge")
+	return merge
 }
 
 // findBuild looks a build up by project, branch and number, with the search's exclusive bounds one either side.
@@ -213,7 +201,7 @@ func (in *instance) findBuild(ctx context.Context, project, branch string, build
 
 type searchFlags struct {
 	project, branch, sort, order, file string
-	labels                             []string
+	data                               dataFlags
 	from, to                           int64
 	limit                              int32
 	all                                bool
@@ -227,12 +215,14 @@ func newBuildSearchCommand(o *options) *cobra.Command {
 		Long: "Search builds, latest first. Every filter is optional. It prints one line per build, without a header:\n" +
 			"project, branch, build number and id, separated by tabs; with -o json, a JSON array of the builds.\n" +
 			"Nothing found prints nothing (an empty array with -o json) and exits with code 0.\n\n" +
-			"--label may be repeated and matches builds that carry ANY of the labels (key and value must match).\n" +
+			"The data filter matches builds whose data contains ALL of it, at any depth, with exact values (case-sensitive\n" +
+			"strings, types count). Give it one way: --data key=value (repeatable, flat strings), --data-json with one JSON\n" +
+			"object (nested too), or --data-file with a JSON object (- for standard input).\n" +
 			"--from and --to are inclusive. --limit (default 10) caps the number of builds, --all prints every match.\n" +
-			"So --limit 1 --label qa=passed finds the latest build with that label.\n\n" +
+			"So --limit 1 --data qa=passed finds the latest build with that data.\n\n" +
 			"Instead of the flags, --file takes an IBuildSearch as JSON (- for standard input), and its page and\n" +
 			"pageSize pick the one page that is fetched; the file and the flags can't be combined.",
-		Example: "  bruh build search --project backend --branch main --label qa=passed --limit 1\n" +
+		Example: "  bruh build search --project backend --branch main --data qa=passed --limit 1\n" +
 			"  bruh build search --project backend --from 40 --to 50 --sort buildNumber --order asc --all\n" +
 			"  bruh build search --file search.json",
 		Args: noArgs,
@@ -240,7 +230,7 @@ func newBuildSearchCommand(o *options) *cobra.Command {
 			var criteria api.IBuildSearch
 			all := false
 			if cmd.Flags().Changed("file") {
-				if err := fileExcludes(cmd, "project", "branch", "label", "from", "to", "sort", "order", "limit", "all"); err != nil {
+				if err := fileExcludes(cmd, append([]string{"project", "branch", "from", "to", "sort", "order", "limit", "all"}, dataFlagNames...)...); err != nil {
 					return err
 				}
 				if err := decodeFileFlag(cmd, f.file, &criteria); err != nil {
@@ -267,7 +257,7 @@ func newBuildSearchCommand(o *options) *cobra.Command {
 	fl := search.Flags()
 	fl.StringVar(&f.project, "project", "", "only builds of this project")
 	fl.StringVar(&f.branch, "branch", "", "only builds of this branch")
-	fl.StringArrayVar(&f.labels, "label", nil, "only builds carrying ANY of these labels, as key=value, split at the first '='; repeatable")
+	f.data.add(search, "filter")
 	fl.Int64Var(&f.from, "from", 0, "only build numbers from this one on (inclusive)")
 	fl.Int64Var(&f.to, "to", 0, "only build numbers up to this one (inclusive)")
 	fl.StringVar(&f.sort, "sort", "buildNumber", "build attribute to sort by")
@@ -291,11 +281,7 @@ func (f *searchFlags) criteria(cmd *cobra.Command) (api.IBuildSearch, error) {
 	if !direction.Valid() {
 		return api.IBuildSearch{}, usageError(cmd.CommandPath(), "invalid --order %q: use asc or desc", f.order)
 	}
-	parsed, err := parseLabels(cmd, f.labels)
-	if err != nil {
-		return api.IBuildSearch{}, err
-	}
-	labels, err := labelMap(cmd, parsed)
+	data, err := f.data.parse(cmd)
 	if err != nil {
 		return api.IBuildSearch{}, err
 	}
@@ -309,8 +295,8 @@ func (f *searchFlags) criteria(cmd *cobra.Command) (api.IBuildSearch, error) {
 	if f.branch != "" {
 		criteria.Branch = &f.branch
 	}
-	if len(labels) > 0 {
-		criteria.Labels = &labels
+	if len(data) > 0 {
+		criteria.Data = &data
 	}
 	if cmd.Flags().Changed("from") {
 		criteria.MinBuildNumber = refOf(f.from - 1)
