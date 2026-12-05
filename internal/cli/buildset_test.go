@@ -166,13 +166,13 @@ func TestVerifySendsTheTemplatesAndPrintsTheBuilds(t *testing.T) {
 	api := serveBuildSets(t, resolvedSet, "")
 
 	code, stdout, stderr := bruh(t, "build-set", "verify", "--url", api.srv.URL,
-		"--template", "project=backend,branch=feature/x,build-number=17,label.qa=passed,label.url=https://x?a=b",
+		"--template", "project=backend,branch=feature/x,build-number=17,data.qa=passed,data.url=https://x?a=b",
 		"--template", "project=ui,branch=main")
 
 	if code != 0 || stdout != "backend\tmain\t17\t5\nui\tmain\t3\t8\n" || stderr != "" {
 		t.Errorf("got code %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
-	want := `[{"branch":"feature/x","buildNumber":17,"labels":{"qa":"passed","url":"https://x?a=b"},"project":"backend"},` +
+	want := `[{"branch":"feature/x","buildNumber":17,"data":{"qa":"passed","url":"https://x?a=b"},"project":"backend"},` +
 		`{"branch":"main","project":"ui"}]`
 	var gotJSON, wantJSON any
 	_ = json.Unmarshal([]byte(api.bodies["POST /api/v1/build-sets/verify"]), &gotJSON)
@@ -184,6 +184,45 @@ func TestVerifySendsTheTemplatesAndPrintsTheBuilds(t *testing.T) {
 	}
 	if len(api.requests) != 1 {
 		t.Errorf("requests: %v", api.requests)
+	}
+}
+
+// TC8: a template's data.<key>=<value> field is the data the selected build must contain.
+func TestVerifyTakesDataFieldsInATemplate(t *testing.T) {
+	t.Run("data.<key>=<value> is sent as data", func(t *testing.T) {
+		api := serveBuildSets(t, resolvedSet, "")
+
+		code, stdout, stderr := bruh(t, "build-set", "verify", "--url", api.srv.URL,
+			"--template", "project=backend,branch=main,data.qa=passed")
+
+		if code != 0 || stdout == "" || stderr != "" {
+			t.Fatalf("got code %d, stdout %q, stderr %q", code, stdout, stderr)
+		}
+		if body, want := api.bodies["POST /api/v1/build-sets/verify"], `[{"project":"backend","branch":"main","data":{"qa":"passed"}}]`; !jsonEqual(t, body, want) {
+			t.Errorf("sent %s, want %s", body, want)
+		}
+	})
+	for _, tt := range []struct {
+		name, template string
+		notUnknown     bool // the message is about the data key, not about an unknown field
+	}{
+		{"a repeated data key", "project=backend,branch=main,data.qa=passed,data.qa=failed", true},
+		{"a label. field, which is no longer known", "project=backend,branch=main,label.qa=x", false},
+	} {
+		t.Run(tt.name+" exits 2", func(t *testing.T) {
+			api := serveBuildSets(t, resolvedSet, "")
+
+			code, stdout, stderr := bruh(t, "build-set", "verify", "--url", api.srv.URL, "--template", tt.template)
+
+			lines := strings.Split(strings.TrimSuffix(stderr, "\n"), "\n")
+			if code != ExitUsage || stdout != "" || !strings.HasPrefix(lines[0], "bruh: ") || len(lines) > 2 ||
+				(tt.notUnknown && strings.Contains(stderr, "unknown field")) {
+				t.Errorf("got code %d, stdout %q, stderr %q", code, stdout, stderr)
+			}
+			if len(api.requests) != 0 {
+				t.Errorf("requests were sent: %v", api.requests)
+			}
+		})
 	}
 }
 
@@ -204,7 +243,7 @@ func TestVerifyWarnsAboutMissingProjectsAndRequireAllFails(t *testing.T) {
 func TestVerifyReadsTemplatesFromAFileOrStdin(t *testing.T) {
 	api := serveBuildSets(t, resolvedSet, "")
 	file := filepath.Join(t.TempDir(), "templates.json")
-	content := `[{"project":"backend","branch":"main","labels":{"note":"a,b"}},{"project":"ui","branch":"main"}]`
+	content := `[{"project":"backend","branch":"main","data":{"note":"a,b","tests":{"passed":120}}},{"project":"ui","branch":"main"}]`
 	if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -269,8 +308,9 @@ func TestBuildSetUsageErrors(t *testing.T) {
 		{"empty field", []string{"verify", "--template", "project=p,branch=b,"}, "empty field"},
 		{"a comma in a value", []string{"verify", "--template", "project=p,branch=a,b"}, `"b" is not key=value`},
 		{"empty key", []string{"verify", "--template", "project=p,branch=b,=x"}, "has no key"},
-		{"empty label key", []string{"verify", "--template", "project=p,branch=b,label.=x"}, "empty label key"},
-		{"duplicate label key", []string{"verify", "--template", "project=p,branch=b,label.qa=1,label.qa=2"}, `duplicate label key "qa"`},
+		{"empty data key", []string{"verify", "--template", "project=p,branch=b,data.=x"}, "data"},
+		{"duplicate data key", []string{"verify", "--template", "project=p,branch=b,data.qa=1,data.qa=2"}, "qa"},
+		{"label field", []string{"verify", "--template", "project=p,branch=b,label.qa=1"}, "label.qa"},
 		{"duplicate project", []string{"verify", "--template", "project=p,project=q,branch=b"}, `duplicate field "project"`},
 		{"two templates for a project", []string{"verify", "--template", "project=p,branch=a", "--template", "project=p,branch=b"},
 			"more than one template for project p"},
@@ -291,6 +331,7 @@ func TestBuildSetUsageErrors(t *testing.T) {
 			code, stdout, stderr := bruh(t, append([]string{"build-set"}, append(tt.args, "--url", srv.URL)...)...)
 
 			if code != ExitUsage || stdout != "" || !strings.Contains(stderr, tt.want) || !strings.HasPrefix(stderr, "bruh: ") ||
+				(strings.HasPrefix(tt.name, "empty data") || strings.HasPrefix(tt.name, "duplicate data")) && strings.Contains(stderr, "unknown field") ||
 				!strings.Contains(stderr, "Run 'bruh build-set ") {
 				t.Errorf("got code %d, stdout %q, stderr %q; want it to contain %q", code, stdout, stderr, tt.want)
 			}

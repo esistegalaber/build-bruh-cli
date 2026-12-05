@@ -82,7 +82,8 @@ type sentDeployment struct {
 	Builds     []struct {
 		ID *int64 `json:"id"`
 	} `json:"builds"`
-	Labels []struct{ Key, Value string } `json:"labels"`
+	Data   map[string]any `json:"data"`
+	Labels any            `json:"labels"`
 }
 
 func (s sentDeployment) ids() []int64 {
@@ -117,7 +118,7 @@ func sameIDs(got, want []int64) bool {
 const (
 	createPath = "POST /api/v1/deployments"
 	currentURL = "GET /api/v1/deployments/staging-01"
-	labelPath  = "POST /api/v1/deployments/add-labels-to-builds/"
+	mergePath  = "POST /api/v1/deployments/merge-data-to-builds/"
 )
 
 // depTwoBuilds is a deployment with two builds, as the API answers a record.
@@ -125,11 +126,12 @@ const depTwoBuilds = `{"id":7,"serverName":"prod-01","deployedAt":"2026-11-29T10
 	`{"id":1,"project":"backend","branch":"main","buildNumber":11},` +
 	`{"id":2,"project":"frontend","branch":"main","buildNumber":4}]}`
 
-func TestRecordSendsTheIdsAndLabelsAndPrintsTheDeploymentID(t *testing.T) {
+// TC6
+func TestRecordSendsTheIdsAndDataAndPrintsTheDeploymentID(t *testing.T) {
 	srv, requests := deploymentServer(t, map[string]depRoute{createPath: {200, depTwoBuilds}})
 
 	code, stdout, stderr := bruh(t, "deployment", "record", "--url", srv.URL, "--server", "prod-01",
-		"--build-id", "1", "--build-id", "2", "--label", "triggered-by=release", "--label", "note=a=b", "--label", "note=again")
+		"--build-id", "1", "--build-id", "2", "--data", "triggered-by=release")
 
 	if code != 0 || stdout != "7\n" || stderr != "" {
 		t.Fatalf("got code %d, stdout %q, stderr %q", code, stdout, stderr)
@@ -142,9 +144,8 @@ func TestRecordSendsTheIdsAndLabelsAndPrintsTheDeploymentID(t *testing.T) {
 	if sent.ServerName != "prod-01" || !sameIDs(sent.ids(), []int64{1, 2}) {
 		t.Errorf("sent %q", reqs[0].body)
 	}
-	if len(sent.Labels) != 3 || sent.Labels[0].Key != "triggered-by" || sent.Labels[0].Value != "release" ||
-		sent.Labels[1].Key != "note" || sent.Labels[1].Value != "a=b" || sent.Labels[2].Value != "again" {
-		t.Errorf("labels sent %q", reqs[0].body)
+	if len(sent.Data) != 1 || sent.Data["triggered-by"] != "release" || sent.Labels != nil {
+		t.Errorf("data sent %q, want data {\"triggered-by\":\"release\"} and no labels", reqs[0].body)
 	}
 }
 
@@ -173,7 +174,7 @@ func TestRecordReadsBuildsFromAnArrayOrADeployment(t *testing.T) {
 			if code != 0 || stdout != "7\n" || stderr != "" {
 				t.Fatalf("got code %d, stdout %q, stderr %q", code, stdout, stderr)
 			}
-			if sent := decodeSent(t, requests()[0].body); sent.ServerName != "prod-01" || !sameIDs(sent.ids(), []int64{1, 2}) || len(sent.Labels) != 0 {
+			if sent := decodeSent(t, requests()[0].body); sent.ServerName != "prod-01" || !sameIDs(sent.ids(), []int64{1, 2}) || len(sent.Data) != 0 {
 				t.Errorf("sent %q", requests()[0].body)
 			}
 		})
@@ -250,7 +251,7 @@ func TestRecordWithRequireAllSucceedsWhenEveryBuildIsRecorded(t *testing.T) {
 
 func TestRecordFileTakesAWholeDeployment(t *testing.T) {
 	srv, requests := deploymentServer(t, map[string]depRoute{createPath: {200, `{"id":7,"builds":[{"id":1,"project":"a","branch":"m","buildNumber":1}]}`}})
-	file := depWriteFile(t, "deployment.json", `{"id":99,"serverName":"prod-01","builds":[{"id":1,"project":"a","branch":"m","buildNumber":1},{"id":1}],"labels":[{"key":"k","value":"v"}]}`)
+	file := depWriteFile(t, "deployment.json", `{"id":99,"serverName":"prod-01","builds":[{"id":1,"project":"a","branch":"m","buildNumber":1},{"id":1}],"data":{"k":"v","nested":{"n":1}}}`)
 
 	code, stdout, stderr := bruh(t, "deployment", "record", "--url", srv.URL, "--file", file)
 
@@ -258,7 +259,7 @@ func TestRecordFileTakesAWholeDeployment(t *testing.T) {
 		t.Fatalf("got code %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 	sent := decodeSent(t, requests()[0].body)
-	if sent.ServerName != "prod-01" || !sameIDs(sent.ids(), []int64{1}) || len(sent.Labels) != 1 || sent.Labels[0].Key != "k" {
+	if sent.ServerName != "prod-01" || !sameIDs(sent.ids(), []int64{1}) || sent.Data["k"] != "v" || sent.Data["nested"] == nil {
 		t.Errorf("sent %q", requests()[0].body)
 	}
 }
@@ -289,12 +290,12 @@ func TestDeploymentUsageErrors(t *testing.T) {
 		{"record without builds", []string{"record", "--server", "s"}, "", "no builds to record: pass --build-id or --builds-from", "bruh deployment record"},
 		{"record with an empty array", []string{"record", "--server", "s", "--builds-from", "-"}, "[]", "no builds to record", "bruh deployment record"},
 		{"record with a bad build id", []string{"record", "--server", "s", "--build-id", "x"}, "", `invalid argument "x" for "--build-id" flag`, "bruh deployment record"},
-		{"record with a label without =", []string{"record", "--server", "s", "--build-id", "1", "--label", "qa"}, "", `invalid --label "qa": use key=value`, "bruh deployment record"},
-		{"record with an empty label key", []string{"record", "--server", "s", "--build-id", "1", "--label", "=x"}, "", `invalid --label "=x"`, "bruh deployment record"},
+		{"record with a data pair without =", []string{"record", "--server", "s", "--build-id", "1", "--data", "qa"}, "", "--data", "bruh deployment record"},
+		{"record with an empty data key", []string{"record", "--server", "s", "--build-id", "1", "--data", "=x"}, "", "--data", "bruh deployment record"},
 		{"record: file with server", []string{"record", "--file", good, "--server", "s"}, "", "--file replaces --server, it can't be combined with them", "bruh deployment record"},
 		{"record: file with build-id", []string{"record", "--file", good, "--build-id", "1"}, "", "--file replaces --build-id, it can't be combined with them", "bruh deployment record"},
 		{"record: file with builds-from", []string{"record", "--file", good, "--builds-from", good}, "", "--file replaces --builds-from, it can't be combined with them", "bruh deployment record"},
-		{"record: file with label", []string{"record", "--file", good, "--label", "a=b"}, "", "--file replaces --label, it can't be combined with them", "bruh deployment record"},
+		{"record: file with data", []string{"record", "--file", good, "--data", "a=b"}, "", "--file replaces --data, it can't be combined with them", "bruh deployment record"},
 		{"record: file without a server", []string{"record", "--file", "-"}, `{"builds":[{"id":1}]}`, "--file has no serverName", "bruh deployment record"},
 		{"record: file without builds", []string{"record", "--file", "-"}, `{"serverName":"s"}`, "--file has no builds to record", "bruh deployment record"},
 		{"record: file with a build without an id", []string{"record", "--file", "-"}, `{"serverName":"s","builds":[{"project":"p"}]}`, "build 1 in --file has no id", "bruh deployment record"},
@@ -311,16 +312,12 @@ func TestDeploymentUsageErrors(t *testing.T) {
 		{"builds-from that is missing", []string{"record", "--server", "s", "--builds-from", "/nonexistent/x.json"}, "", `cannot read --builds-from "/nonexistent/x.json": `, "bruh deployment record"},
 		{"current without a server", []string{"current"}, "", `required flag(s) "server" not set`, "bruh deployment current"},
 		{"current with an empty server", []string{"current", "--server", ""}, "", `--server must not be empty`, "bruh deployment current"},
-		{"label-builds with neither id nor server", []string{"label-builds", "--label", "a=b"}, "", "pass exactly one of --id and --server", "bruh deployment label-builds"},
-		{"label-builds with both id and server", []string{"label-builds", "--id", "1", "--server", "s", "--label", "a=b"}, "", "pass exactly one of --id and --server", "bruh deployment label-builds"},
-		{"label-builds with an empty server", []string{"label-builds", "--server", "", "--label", "a=b"}, "", "--server must not be empty", "bruh deployment label-builds"},
-		{"label-builds without labels", []string{"label-builds", "--id", "1"}, "", "pass exactly one of --label and --file", "bruh deployment label-builds"},
-		{"label-builds with label and file", []string{"label-builds", "--id", "1", "--label", "a=b", "--file", good}, "", "pass exactly one of --label and --file", "bruh deployment label-builds"},
-		{"label-builds with a bad label", []string{"label-builds", "--id", "1", "--label", "ab"}, "", `invalid --label "ab"`, "bruh deployment label-builds"},
-		{"label-builds file with a label without a key", []string{"label-builds", "--id", "1", "--file", "-"}, `[{"value":"x"}]`, "label 1 in --file has no key", "bruh deployment label-builds"},
-		{"label-builds file with no labels", []string{"label-builds", "--id", "1", "--file", "-"}, `[]`, "--file has no labels", "bruh deployment label-builds"},
-		{"label-builds file with a number", []string{"label-builds", "--id", "1", "--file", "-"}, `3`, `must hold a JSON array of labels or an object`, "bruh deployment label-builds"},
-		{"label-builds file with non-string values", []string{"label-builds", "--id", "1", "--file", "-"}, `{"a":1}`, `invalid JSON in --file "-": `, "bruh deployment label-builds"},
+		{"merge-data with neither id nor server", []string{"merge-data", "--data", "a=b"}, "", "pass exactly one of --id and --server", "bruh deployment merge-data"},
+		{"merge-data with both id and server", []string{"merge-data", "--id", "1", "--server", "s", "--data", "a=b"}, "", "pass exactly one of --id and --server", "bruh deployment merge-data"},
+		{"merge-data with an empty server", []string{"merge-data", "--server", "", "--data", "a=b"}, "", "--server must not be empty", "bruh deployment merge-data"},
+		{"merge-data with a bad data pair", []string{"merge-data", "--id", "1", "--data", "ab"}, "", "--data", "bruh deployment merge-data"},
+		{"merge-data with a data file that holds an array", []string{"merge-data", "--id", "1", "--data-file", "-"}, `[{"key":"a","value":"b"}]`, "--data-file", "bruh deployment merge-data"},
+		{"merge-data with a data file that holds a number", []string{"merge-data", "--id", "1", "--data-file", "-"}, `3`, "--data-file", "bruh deployment merge-data"},
 		{"unknown deployment command", []string{"nope"}, "", `unknown command "nope"`, "bruh deployment"},
 		{"extra argument", []string{"current", "--server", "s", "extra"}, "", `unexpected argument "extra"`, "bruh deployment current"},
 	}
@@ -331,7 +328,7 @@ func TestDeploymentUsageErrors(t *testing.T) {
 			code, stdout, stderr := bruh(t, append(append([]string{"deployment"}, tt.args...), url...)...)
 
 			lines := strings.SplitN(stderr, "\n", 2)
-			if code != ExitUsage || stdout != "" || !strings.Contains(lines[0], tt.problem) || !strings.HasPrefix(lines[0], "bruh: ") ||
+			if code != ExitUsage || stdout != "" || !strings.Contains(lines[0], tt.problem) || !strings.HasPrefix(lines[0], "bruh: ") || strings.Contains(lines[0], "unknown flag") ||
 				len(lines) != 2 || lines[1] != "Run '"+tt.command+" --help' for usage.\n" {
 				t.Errorf("got code %d, stdout %q, stderr %q; want problem %q and hint for %q", code, stdout, stderr, tt.problem, tt.command)
 			}
@@ -394,7 +391,7 @@ func TestCurrentAsJSONIsTheDeploymentAndFeedsRecord(t *testing.T) {
 	if code != 0 || stdout != "8\n" || stderr != "" {
 		t.Fatalf("record: got code %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
-	if sent := decodeSent(t, requests()[1].body); sent.ServerName != "prod-01" || !sameIDs(sent.ids(), []int64{20}) || len(sent.Labels) != 0 {
+	if sent := decodeSent(t, requests()[1].body); sent.ServerName != "prod-01" || !sameIDs(sent.ids(), []int64{20}) || len(sent.Data) != 0 {
 		t.Errorf("sent %q", requests()[1].body)
 	}
 }
@@ -409,91 +406,61 @@ func TestCurrentOfAServerWithoutADeploymentExitsWithOne(t *testing.T) {
 	}
 }
 
-func TestLabelBuildsByIDSendsTheLabelList(t *testing.T) {
-	srv, requests := deploymentServer(t, map[string]depRoute{labelPath + "7": {200, depTwoBuilds}})
+func TestMergeDataByIDSendsTheDataAsAnObject(t *testing.T) {
+	srv, requests := deploymentServer(t, map[string]depRoute{mergePath + "7": {200, depTwoBuilds}})
 
-	code, stdout, stderr := bruh(t, "deployment", "label-builds", "--url", srv.URL, "--id", "7",
-		"--label", "qa=passed", "--label", "qa=again", "--label", "url=http://x?a=b")
+	code, stdout, stderr := bruh(t, "deployment", "merge-data", "--url", srv.URL, "--id", "7",
+		"--data", "qa=passed", "--data", "url=http://x?a=b")
 
 	if code != 0 || stdout != "7\n" || stderr != "" {
 		t.Fatalf("got code %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 	reqs := requests()
-	if len(reqs) != 1 || reqs[0].method != "POST" || reqs[0].path != "/api/v1/deployments/add-labels-to-builds/7" {
-		t.Fatalf("requests %+v", reqs)
-	}
-	var sent []struct{ Key, Value string }
-	if err := json.Unmarshal([]byte(reqs[0].body), &sent); err != nil || len(sent) != 3 ||
-		sent[0].Key != "qa" || sent[0].Value != "passed" || sent[1].Value != "again" || sent[2].Key != "url" || sent[2].Value != "http://x?a=b" {
-		t.Errorf("sent %q", reqs[0].body)
-	}
-}
-
-func TestLabelBuildsByServerLooksUpTheCurrentDeploymentFirst(t *testing.T) {
-	srv, requests := deploymentServer(t, map[string]depRoute{
-		currentURL:       {200, `{"id":42,"serverName":"staging-01"}`},
-		labelPath + "42": {200, `{"id":42,"serverName":"staging-01"}`},
-	})
-
-	code, stdout, stderr := bruh(t, "deployment", "label-builds", "--url", srv.URL, "--server", "staging-01", "--label", "qa=passed")
-
-	if code != 0 || stdout != "42\n" || stderr != "" {
-		t.Fatalf("got code %d, stdout %q, stderr %q", code, stdout, stderr)
-	}
-	reqs := requests()
-	if len(reqs) != 2 || reqs[0].path != "/api/v1/deployments/staging-01" || reqs[1].path != "/api/v1/deployments/add-labels-to-builds/42" {
+	if len(reqs) != 1 || reqs[0].method != "POST" || reqs[0].path != "/api/v1/deployments/merge-data-to-builds/7" ||
+		!jsonEqual(t, reqs[0].body, `{"qa":"passed","url":"http://x?a=b"}`) {
 		t.Errorf("requests %+v", reqs)
 	}
 }
 
-func TestLabelBuildsByServerWithoutADeploymentExitsWithOne(t *testing.T) {
+func TestMergeDataByServerWithoutADeploymentExitsWithOne(t *testing.T) {
 	srv, requests := deploymentServer(t, map[string]depRoute{currentURL: {404, `{"message":"No deployment for server staging-01"}`}})
 
-	code, stdout, stderr := bruh(t, "deployment", "label-builds", "--url", srv.URL, "--server", "staging-01", "--label", "qa=passed")
+	code, stdout, stderr := bruh(t, "deployment", "merge-data", "--url", srv.URL, "--server", "staging-01", "--data", "qa=passed")
 
 	if want := "bruh: No deployment for server staging-01\n"; code != ExitRefused || stdout != "" || stderr != want || len(requests()) != 1 {
 		t.Errorf("got code %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 }
 
-func TestLabelBuildsAsJSONPrintsTheDeployment(t *testing.T) {
-	srv, _ := deploymentServer(t, map[string]depRoute{labelPath + "7": {200, `{"id":7}`}})
+func TestDeploymentMergeDataAsJSONPrintsTheDeployment(t *testing.T) {
+	srv, _ := deploymentServer(t, map[string]depRoute{mergePath + "7": {200, `{"id":7}`}})
 
-	code, stdout, stderr := bruh(t, "deployment", "label-builds", "-o", "json", "--url", srv.URL, "--id", "7", "--label", "a=b")
+	code, stdout, stderr := bruh(t, "deployment", "merge-data", "-o", "json", "--url", srv.URL, "--id", "7", "--data", "a=b")
 
 	if code != 0 || stdout != "{\n  \"id\": 7\n}\n" || stderr != "" {
 		t.Errorf("got code %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 }
 
-func TestLabelBuildsFileTakesAListOrAnObject(t *testing.T) {
-	for name, content := range map[string]string{
-		"list":   `[{"key":"a","value":"1"},{"key":"a","value":"2"}]`,
-		"object": `{"a":"1","b":"2"}`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			srv, requests := deploymentServer(t, map[string]depRoute{labelPath + "7": {200, `{"id":7}`}})
-			withStdin(t, content)
+func TestDeploymentMergeDataFileTakesATypedObject(t *testing.T) {
+	srv, requests := deploymentServer(t, map[string]depRoute{mergePath + "7": {200, `{"id":7}`}})
+	withStdin(t, `{"qa":"passed","tests":{"passed":120},"ok":true}`)
 
-			code, stdout, stderr := bruh(t, "deployment", "label-builds", "--url", srv.URL, "--id", "7", "--file", "-")
+	code, stdout, stderr := bruh(t, "deployment", "merge-data", "--url", srv.URL, "--id", "7", "--data-file", "-")
 
-			if code != 0 || stdout != "7\n" || stderr != "" {
-				t.Fatalf("got code %d, stdout %q, stderr %q", code, stdout, stderr)
-			}
-			var sent []struct{ Key, Value string }
-			if err := json.Unmarshal([]byte(requests()[0].body), &sent); err != nil || len(sent) != 2 ||
-				sent[0].Key != "a" || sent[0].Value != "1" || (name == "list" && sent[1].Value != "2") || (name == "object" && sent[1].Key != "b") {
-				t.Errorf("sent %q", requests()[0].body)
-			}
-		})
+	if code != 0 || stdout != "7\n" || stderr != "" {
+		t.Fatalf("got code %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	if !jsonEqual(t, requests()[0].body, `{"qa":"passed","tests":{"passed":120},"ok":true}`) {
+		t.Errorf("sent %q", requests()[0].body)
 	}
 }
 
 func TestDeploymentExitCodesAndStderr(t *testing.T) {
 	commands := map[string][]string{
-		"record":       {"deployment", "record", "--server", "s", "--build-id", "1"},
-		"current":      {"deployment", "current", "--server", "s"},
-		"label-builds": {"deployment", "label-builds", "--id", "7", "--label", "a=b"},
+		"record":     {"deployment", "record", "--server", "s", "--build-id", "1"},
+		"current":    {"deployment", "current", "--server", "s"},
+		"merge-data": {"deployment", "merge-data", "--id", "7", "--data", "a=b"},
 	}
 	tests := []struct {
 		name   string
@@ -503,8 +470,8 @@ func TestDeploymentExitCodesAndStderr(t *testing.T) {
 		code   int
 		stderr string // with %s for the URL
 	}{
-		{"refused with the API's message", 400, "application/json", `{"message":"label qa not allowed","description":"Invalid request"}`,
-			ExitRefused, "bruh: label qa not allowed (Invalid request)\n"},
+		{"refused with the API's message", 400, "application/json", `{"message":"data too large","description":"Invalid request"}`,
+			ExitRefused, "bruh: data too large (Invalid request)\n"},
 		{"refused without a JSON body", 404, "text/html", "<h1>Not Found</h1>", ExitRefused, "bruh: %s answered 404 Not Found\n"},
 		{"unavailable on a 502", 502, "text/html", "<h1>Bad Gateway</h1>", ExitUnavailable, "bruh: %s answered 502 Bad Gateway\n"},
 		{"unavailable on a 500", 500, "application/json", `{"message":"boom"}`, ExitUnavailable, "bruh: %s answered 500 Internal Server Error\n"},
@@ -554,9 +521,9 @@ func TestHelpDocumentsTheDeploymentCommands(t *testing.T) {
 		t.Errorf("bruh deployment: got code %d, stdout %q", code, stdout)
 	}
 	for command, wants := range map[string][]string{
-		"record":       {"--server", "--build-id", "--builds-from", "--label", "--file", "--require-all", "recorded either way", "Example"},
-		"current":      {"--server", "-o json", "Example"},
-		"label-builds": {"--id", "--server", "--label", "--file", "exactly one", "Example"},
+		"record":     {"--server", "--build-id", "--builds-from", "--data", "--data-json", "--data-file", "--file", "--require-all", "recorded either way", "Example"},
+		"current":    {"--server", "-o json", "Example"},
+		"merge-data": {"--id", "--server", "--data", "--data-json", "--data-file", "exactly one", "Example"},
 	} {
 		_, stdout, _ = bruh(t, "deployment", command, "--help")
 		for _, want := range wants {

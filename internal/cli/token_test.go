@@ -29,7 +29,7 @@ func serveAuth(t *testing.T) (srv *httptest.Server, requests func() []authReques
 			body = `{"project":"backend","branch":"main","number":41}`
 		case p == "/api/v1/builds/search":
 			body = `{"data":[` + registered + `],"hasNext":false}`
-		case p == "/api/v1/builds/create" || strings.HasPrefix(p, "/api/v1/builds/add-labels/"):
+		case p == "/api/v1/builds/create" || strings.HasPrefix(p, "/api/v1/builds/merge-data/"):
 			body = registered
 		case strings.HasPrefix(p, "/api/v1/build-sets/of/") || p == "/api/v1/build-sets/verify":
 			body = resolvedSet
@@ -61,15 +61,15 @@ var apiCommands = []struct {
 	{"build-number current", []string{"build-number", "current", "--project", "backend", "--branch", "main"}},
 	{"build-number set", []string{"build-number", "set", "--project", "backend", "--branch", "main", "--number", "41"}},
 	{"build register", []string{"build", "register", "--project", "backend", "--branch", "main", "--build-number", "17"}},
-	{"build label by id", []string{"build", "label", "--id", "42", "--label", "qa=passed"}},
-	{"build label by project", []string{"build", "label", "--project", "backend", "--branch", "main", "--build-number", "17", "--label", "qa=passed"}},
+	{"build merge-data by id", []string{"build", "merge-data", "--id", "42", "--data", "qa=passed"}},
+	{"build merge-data by project", []string{"build", "merge-data", "--project", "backend", "--branch", "main", "--build-number", "17", "--data", "qa=passed"}},
 	{"build search", []string{"build", "search", "--project", "backend"}},
 	{"build-set resolve", []string{"build-set", "resolve", "--name", "staging"}},
 	{"build-set verify", []string{"build-set", "verify", "--template", "project=backend,branch=main"}},
 	{"deployment record", []string{"deployment", "record", "--server", "prod-01", "--build-id", "1", "--build-id", "2"}},
 	{"deployment current", []string{"deployment", "current", "--server", "staging-01"}},
-	{"deployment label-builds by server", []string{"deployment", "label-builds", "--server", "staging-01", "--label", "qa=passed"}},
-	{"deployment label-builds by id", []string{"deployment", "label-builds", "--id", "7", "--label", "qa=passed"}},
+	{"deployment merge-data by server", []string{"deployment", "merge-data", "--server", "staging-01", "--data", "qa=passed"}},
+	{"deployment merge-data by id", []string{"deployment", "merge-data", "--id", "7", "--data", "qa=passed"}},
 }
 
 // bruhWithToken runs the command line with the variable BRUH_TOKEN set to token ("" is no token) and no other variables.
