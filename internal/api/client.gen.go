@@ -318,7 +318,7 @@ type IDeployment struct {
 
 // IDeploymentSearch Deployment search criteria. All fields are optional.
 type IDeploymentSearch struct {
-	// Data Only deployments whose `data` contains all of this, at any depth
+	// Data Only deployments whose own `data` contains all of this, at any depth, with exact values (case-sensitive strings, types count; an array matches when the deployment's array contains its elements). Missing, `null` or `{}` filters nothing
 	//
 	// Example: {"triggered-by":"release-pipeline"}
 	Data *map[string]any `json:"data,omitempty"`
@@ -810,7 +810,7 @@ type ClientInterface interface {
 
 	// SearchDeploymentsWithBody Search deployments
 	//
-	// Pages through deployments, optionally of one server. Defaults: page 0, 10 per page, newest first.
+	// Pages through deployments, optionally of one server and of those whose own `data` contains the given `data`: contains, at any depth, exact values (case-sensitive strings, types count; an array matches when the deployment's array contains its elements). Defaults: page 0, 10 per page, newest first.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -819,7 +819,7 @@ type ClientInterface interface {
 
 	// SearchDeployments Search deployments
 	//
-	// Pages through deployments, optionally of one server. Defaults: page 0, 10 per page, newest first.
+	// Pages through deployments, optionally of one server and of those whose own `data` contains the given `data`: contains, at any depth, exact values (case-sensitive strings, types count; an array matches when the deployment's array contains its elements). Defaults: page 0, 10 per page, newest first.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -1353,7 +1353,7 @@ func (c *Client) MergeDataToDeployedBuilds(ctx context.Context, deploymentId int
 
 // SearchDeploymentsWithBody Search deployments
 //
-// Pages through deployments, optionally of one server. Defaults: page 0, 10 per page, newest first.
+// Pages through deployments, optionally of one server and of those whose own `data` contains the given `data`: contains, at any depth, exact values (case-sensitive strings, types count; an array matches when the deployment's array contains its elements). Defaults: page 0, 10 per page, newest first.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1372,7 +1372,7 @@ func (c *Client) SearchDeploymentsWithBody(ctx context.Context, contentType stri
 
 // SearchDeployments Search deployments
 //
-// Pages through deployments, optionally of one server. Defaults: page 0, 10 per page, newest first.
+// Pages through deployments, optionally of one server and of those whose own `data` contains the given `data`: contains, at any depth, exact values (case-sensitive strings, types count; an array matches when the deployment's array contains its elements). Defaults: page 0, 10 per page, newest first.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -2796,7 +2796,7 @@ type ClientWithResponsesInterface interface {
 
 	// SearchDeploymentsWithBodyWithResponse Search deployments
 	//
-	// Pages through deployments, optionally of one server. Defaults: page 0, 10 per page, newest first.
+	// Pages through deployments, optionally of one server and of those whose own `data` contains the given `data`: contains, at any depth, exact values (case-sensitive strings, types count; an array matches when the deployment's array contains its elements). Defaults: page 0, 10 per page, newest first.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2805,7 +2805,7 @@ type ClientWithResponsesInterface interface {
 
 	// SearchDeploymentsWithResponse Search deployments
 	//
-	// Pages through deployments, optionally of one server. Defaults: page 0, 10 per page, newest first.
+	// Pages through deployments, optionally of one server and of those whose own `data` contains the given `data`: contains, at any depth, exact values (case-sensitive strings, types count; an array matches when the deployment's array contains its elements). Defaults: page 0, 10 per page, newest first.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -4784,7 +4784,7 @@ func (c *ClientWithResponses) MergeDataToDeployedBuildsWithResponse(ctx context.
 
 // SearchDeploymentsWithBodyWithResponse Search deployments
 //
-// Pages through deployments, optionally of one server. Defaults: page 0, 10 per page, newest first.
+// Pages through deployments, optionally of one server and of those whose own `data` contains the given `data`: contains, at any depth, exact values (case-sensitive strings, types count; an array matches when the deployment's array contains its elements). Defaults: page 0, 10 per page, newest first.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4799,7 +4799,7 @@ func (c *ClientWithResponses) SearchDeploymentsWithBodyWithResponse(ctx context.
 
 // SearchDeploymentsWithResponse Search deployments
 //
-// Pages through deployments, optionally of one server. Defaults: page 0, 10 per page, newest first.
+// Pages through deployments, optionally of one server and of those whose own `data` contains the given `data`: contains, at any depth, exact values (case-sensitive strings, types count; an array matches when the deployment's array contains its elements). Defaults: page 0, 10 per page, newest first.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
