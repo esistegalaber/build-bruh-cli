@@ -21,12 +21,13 @@ repository (there is no release yet). To build it from source instead, clone the
 
 ## Configuration
 
-Every command needs the instance it talks to. A flag beats its environment variable.
+Every command needs the instance it talks to and the token of a Team (see "Token"). A flag beats its environment variable.
 
 | What | Flag | Environment variable | Default |
 |---|---|---|---|
 | Root URL of the instance, e.g. `https://bruh.example.com` (a subpath behind a proxy is fine, a trailing slash too) | `--url` | `BRUH_URL` | none, required |
 | Output: `text` or `json` | `-o`, `--output` | | `text` |
+| The Team's token, to send with every call: the file's content, whitespace around it trimmed (see "Token") | `--token-file` | `BRUH_TOKEN` (the token itself) | none, required |
 | CA certificate (PEM file) to trust in addition to the system's, e.g. your company's | `--ca-cert` | `BRUH_CA_CERT` | none |
 | How long to wait for the API before giving up | `--timeout` | | `30s` |
 
@@ -36,13 +37,31 @@ Every command needs the instance it talks to. A flag beats its environment varia
 - **Text output** is the result alone on stdout, so `N=$(bruh build-number next ...)` sets `N` to the number. `-o json`
   prints the API's answer, indented. Errors are one line on stderr in both cases.
 
+## Token
+
+Every call to the API carries the token of a Team (`Authorization: Bearer <token>`), and the data a command reads
+or writes belongs to that Team.
+
+- **Get a token** on the Tokens page of the Build Bruh UI, signed in as a member of the Team. The secret is shown
+  once, when the token is created.
+- **Pass it** in the variable `BRUH_TOKEN`, or in a file with `--token-file <path>`; the file's content is the
+  token, whitespace around it is trimmed. The file beats the variable. There is no `--token` flag with the secret as its
+  value, because it would leak into `ps`, the shell history and CI logs.
+- **Keep it** in your CI's secret variables, e.g. `BRUH_TOKEN: ${{ secrets.BRUH_TOKEN }}` in GitHub Actions. `bruh`
+  never prints it, not even in an error.
+- **Without a token** a command exits `2` before it calls the API: `bruh: no token: set BRUH_TOKEN or pass
+  --token-file`. An unreadable or empty `--token-file` exits `2` too and names the path. A token the API
+  doesn't know or has revoked exits `1` with the API's message.
+
+`bruh --version` needs no token.
+
 ## Exit codes
 
 | Code | Meaning | Retry helps |
 |---|---|---|
 | `0` | success | |
-| `1` | refused: the API answered 4xx (its message and description go to stderr), or sent an answer `bruh` can't parse | no |
-| `2` | usage or configuration: bad flags, no or a bad instance URL, an unreadable `--ca-cert`, a TLS certificate that is rejected | no |
+| `1` | refused: the API answered 4xx, e.g. 401 for an unknown or revoked token (its message and description go to stderr), or sent an answer `bruh` can't parse | no |
+| `2` | usage or configuration: bad flags, no or a bad instance URL, no token or an unreadable or empty `--token-file`, an unreadable `--ca-cert`, a TLS certificate that is rejected | no |
 | `3` | unavailable: connection failed, timeout, or a 5xx (e.g. a 502 while the API starts) | yes |
 
 `bruh` doesn't retry. A pipeline that wants to retries on exit code `3`.
@@ -198,7 +217,9 @@ golangci-lint run       # lint and gofmt check (.golangci.yml)
 ```
 
 The integration tests run every command against a real Build Bruh API, which they start from its published image
-together with PostgreSQL 18, so they need Docker. They run by hand, not on every push: in CI with the
+together with PostgreSQL 18, so they need Docker. The API has to be a version with auth (`main` once the `auth` branch
+is merged): the tests insert a user, a Team and a token with a random secret into the database and pass the secret in
+`BRUH_TOKEN`. They run by hand, not on every push: in CI with the
 `integration.yml` workflow, or locally:
 
 ```sh
@@ -208,7 +229,8 @@ go test -count=1 -tags integration ./...
 
 `-count=1` makes Go run the tests instead of replaying a cached result, because the image behind a tag changes
 without Go noticing. `BRUH_ITEST_API_IMAGE` (or the workflow's `api_tag`) tests another API image: `main`, `sha-<7>`
-or a release, e.g. `ghcr.io/esistegalaber/build-bruh-api:1.2.3`.
+or a release, e.g. `ghcr.io/esistegalaber/build-bruh-api:1.2.3`. An image that exists locally (e.g. one built from a
+branch of the API) is used as it is, without a pull or a platform, when `BRUH_ITEST_API_IMAGE` names it.
 
 ## API contract
 

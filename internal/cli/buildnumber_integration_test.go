@@ -3,6 +3,7 @@
 package cli_test
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -10,11 +11,26 @@ import (
 	"github.com/esistegalaber/build-bruh-cli/internal/itest"
 )
 
-// bruh runs the command line against the real API, like a pipeline would.
-func bruh(args ...string) (code int, stdout, stderr string) {
+// bruhWithToken runs the command line like a pipeline would, with the token in BRUH_TOKEN. The arguments carry
+// their own --url.
+func bruhWithToken(token string, args ...string) (code int, stdout, stderr string) {
+	old, had := os.LookupEnv("BRUH_TOKEN")
+	_ = os.Setenv("BRUH_TOKEN", token)
+	defer func() {
+		if had {
+			_ = os.Setenv("BRUH_TOKEN", old)
+		} else {
+			_ = os.Unsetenv("BRUH_TOKEN")
+		}
+	}()
 	var out, errOut strings.Builder
-	code = cli.Run(append([]string{"--url", itest.URL()}, args...), &out, &errOut)
+	code = cli.Run(args, &out, &errOut)
 	return code, out.String(), errOut.String()
+}
+
+// bruh runs the command line against the real API with the token of the Team the harness made.
+func bruh(args ...string) (code int, stdout, stderr string) {
+	return bruhWithToken(itest.Token(), append([]string{"--url", itest.URL()}, args...)...)
 }
 
 func TestBuildNumbersAgainstARealAPI(t *testing.T) {
@@ -84,24 +100,30 @@ func TestBuildNumbersAsJSON(t *testing.T) {
 
 // A URL that isn't the instance's root (a wrong subpath) gets a 404 from the real API: refused, one line.
 func TestARefusalFromTheRealAPIExitsWithOne(t *testing.T) {
-	var out, errOut strings.Builder
+	code, stdout, stderr := bruhWithToken(itest.Token(),
+		"build-number", "next", "--url", itest.URL()+"/nope", "--project", itest.Name("t"), "--branch", "main")
 
-	code := cli.Run([]string{"build-number", "next", "--url", itest.URL() + "/nope", "--project", itest.Name("t"), "--branch", "main"},
-		&out, &errOut)
-
-	if code != cli.ExitRefused || out.String() != "" || !strings.HasPrefix(errOut.String(), "bruh: ") || strings.Count(errOut.String(), "\n") != 1 {
-		t.Errorf("got code %d, stdout %q, stderr %q", code, out.String(), errOut.String())
+	if code != cli.ExitRefused || stdout != "" || !strings.HasPrefix(stderr, "bruh: ") || strings.Count(stderr, "\n") != 1 {
+		t.Errorf("got code %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
-	t.Logf("stderr: %s", errOut.String())
+	t.Logf("stderr: %s", stderr)
 }
 
 func TestAnUnreachableAPIExitsWithThree(t *testing.T) {
-	var out, errOut strings.Builder
+	code, stdout, stderr := bruhWithToken(itest.Token(),
+		"build-number", "current", "--url", "http://127.0.0.1:1", "--timeout", "5s", "--project", "p", "--branch", "main")
 
-	code := cli.Run([]string{"build-number", "current", "--url", "http://127.0.0.1:1", "--timeout", "5s", "--project", "p", "--branch", "main"},
-		&out, &errOut)
+	if code != cli.ExitUnavailable || stdout != "" || !strings.HasPrefix(stderr, "bruh: cannot reach http://127.0.0.1:1: ") {
+		t.Errorf("got code %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+}
 
-	if code != cli.ExitUnavailable || out.String() != "" || !strings.HasPrefix(errOut.String(), "bruh: cannot reach http://127.0.0.1:1: ") {
-		t.Errorf("got code %d, stdout %q, stderr %q", code, out.String(), errOut.String())
+// TC8: the API answers 401 to a token it doesn't know, and bruh reports its message.
+func TestAWrongTokenIsRefusedWithTheAPIsMessage(t *testing.T) {
+	code, stdout, stderr := bruhWithToken("bruh_not-a-token-of-any-team", "--url", itest.URL(),
+		"build-number", "next", "--project", itest.Name("t"), "--branch", "main")
+
+	if code != cli.ExitRefused || stdout != "" || !strings.HasPrefix(stderr, "bruh: Unknown or revoked token") {
+		t.Errorf("got code %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 }

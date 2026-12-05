@@ -3,7 +3,7 @@
 openapi: 3.0.3
 info:
   title: Build Bruh API
-  version: 0.4.0
+  version: 1.0.0
   description: |-
     Keeps track of what your CI has built and where it has been deployed.
 
@@ -11,13 +11,20 @@ info:
 
     Labels can optionally be described by label definitions (type, allowed values, display style), and enforced with label validation `STRICT`.
 
-    Errors are returned as `IExceptionInfo`, with HTTP status 404 (`not-found`) or 400 (`invalid-request`).
+    Errors are returned as `IExceptionInfo`, with HTTP status 404 (`not-found`), 400 (`invalid-request`) or 401 (`unauthorized`).
   license:
     name: Apache 2.0
     url: https://www.apache.org/licenses/LICENSE-2.0
 servers:
   - url: /
     description: This Build Bruh instance
+
+# Every operation takes a Team's token, or the session together with the Team's header (top-level security); an
+# operation that needs none must say `security: []`.
+security:
+  - bearerToken: []
+  - session: []
+    team: []
 
 tags:
   - name: Builds
@@ -76,6 +83,8 @@ paths:
                 $ref: '#/components/schemas/IBuild'
         '400':
           $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   /api/v1/builds/{buildId}:
     get:
@@ -92,6 +101,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IBuild'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -126,6 +137,8 @@ paths:
                 $ref: '#/components/schemas/IBuild'
         '400':
           $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -152,6 +165,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IBuildSearchResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   # --- Build numbers --------------------------------------------------------------------------------------
 
@@ -171,6 +186,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IBuildNumber'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   /api/v1/build-numbers/next:
     post:
@@ -191,6 +208,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IBuildNumber'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   /api/v1/build-numbers/set:
     post:
@@ -213,6 +232,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IBuildNumber'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   # --- Servers --------------------------------------------------------------------------------------------
 
@@ -230,6 +251,8 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/IServer'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
     post:
       tags: [Servers]
       operationId: updateServer
@@ -248,6 +271,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IServer'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -268,6 +293,8 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/IProject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   /api/v1/projects/active/{projectId}:
     post:
@@ -283,6 +310,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IProject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -300,6 +329,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IProject'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -317,6 +348,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IBranch'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -334,6 +367,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IBranch'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -351,6 +386,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IBuildBruhStats'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   # --- Search data ----------------------------------------------------------------------------------------
 
@@ -369,6 +406,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ISearchData'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   # --- Build sets -----------------------------------------------------------------------------------------
 
@@ -386,6 +425,8 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/IBuildSetTemplate'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
     post:
       tags: [Build sets]
       operationId: saveBuildSet
@@ -409,6 +450,8 @@ paths:
                 $ref: '#/components/schemas/IBuildSetTemplate'
         '400':
           $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   /api/v1/build-sets/names:
     get:
@@ -424,6 +467,8 @@ paths:
                 type: array
                 items:
                   type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   /api/v1/build-sets/{name}:
     get:
@@ -439,6 +484,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IBuildSetTemplate'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
     delete:
@@ -451,6 +498,8 @@ paths:
       responses:
         '200':
           description: OK
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   /api/v1/build-sets/of/{name}:
     get:
@@ -469,6 +518,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IBuildSet'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -496,6 +547,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IBuildSet'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   # --- Deployments ----------------------------------------------------------------------------------------
 
@@ -523,6 +576,8 @@ paths:
                 $ref: '#/components/schemas/IDeployment'
         '400':
           $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   /api/v1/deployments/{serverName}:
     get:
@@ -545,6 +600,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IDeployment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -586,6 +643,8 @@ paths:
                 $ref: '#/components/schemas/IDeployment'
         '400':
           $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -608,6 +667,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/IDeploymentSearchResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   # --- Label definitions --------------------------------------------------------------------------------
 
@@ -626,6 +687,8 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/ILabelDefinition'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   /api/v1/label-definitions/{key}:
     get:
@@ -642,6 +705,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ILabelDefinition'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
     put:
@@ -679,6 +744,8 @@ paths:
                 $ref: '#/components/schemas/ILabelDefinitionChange'
         '400':
           $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
     delete:
       tags: [Label definitions]
       operationId: deleteLabelDefinition
@@ -691,6 +758,8 @@ paths:
       responses:
         '200':
           description: OK
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   /api/v1/label-violations:
     get:
@@ -711,6 +780,8 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/ILabelViolation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   /api/v1/label-settings:
     get:
@@ -724,6 +795,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ILabelSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
     put:
       tags: [Label definitions]
       operationId: saveLabelSettings
@@ -742,8 +815,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ILabelSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
 components:
+
+  securitySchemes:
+    bearerToken:
+      type: http
+      scheme: bearer
+      bearerFormat: bruh_<token>
+      description: >-
+        A Team's token, sent as `Authorization: Bearer bruh_<token>`. A member of the Team creates it after signing in
+        with GitHub, e.g. for a CI pipeline; the token is shown once, when it is created.
+    session:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+      description: >-
+        The session of a signed-in user, set as a cookie when signing in with GitHub (`/api/auth/`). The UI uses it,
+        together with `X-Build-Bruh-Team`.
+    team:
+      type: apiKey
+      in: header
+      name: X-Build-Bruh-Team
+      description: >-
+        The login of the Team (the GitHub organisation) a session acts for, one of the user's organisations, in any
+        case. Needed together with the session; a request with a token ignores it, as the token belongs to one Team.
 
   parameters:
     BuildId:
@@ -807,6 +905,14 @@ components:
         type: string
 
   responses:
+    Unauthorized:
+      description: >-
+        No credential, an unknown or revoked token, an `Authorization` header that isn't a Bearer token, or a session
+        without `X-Build-Bruh-Team` or for a Team the user isn't in (key `unauthorized`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/IExceptionInfo'
     NotFound:
       description: The requested data does not exist (key `not-found`).
       content:
@@ -1455,7 +1561,7 @@ components:
         key:
           type: string
           description: Machine-readable error key
-          enum: [not-found, invalid-request]
+          enum: [not-found, invalid-request, unauthorized]
           example: not-found
         description:
           type: string
