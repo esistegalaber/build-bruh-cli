@@ -62,9 +62,14 @@ or writes belongs to that Team.
 | `0` | success | |
 | `1` | refused: the API answered 4xx, e.g. 401 for an unknown or revoked token (its message and description go to stderr), or sent an answer `bruh` can't parse | no |
 | `2` | usage or configuration: bad flags, no or a bad instance URL, no token or an unreadable or empty `--token-file`, an unreadable `--ca-cert`, a TLS certificate that is rejected | no |
-| `3` | unavailable: connection failed, timeout, or a 5xx (e.g. a 502 while the API starts) | yes |
+| `3` | unavailable: connection failed, timeout, a 5xx (e.g. a 502 while the API starts), or a conflict that persists (see below) | yes |
 
-`bruh` doesn't retry. A pipeline that wants to retries on exit code `3`.
+`bruh` retries one thing itself: when the API answers `409` with the key `conflict` (a write that lost to a concurrent
+change of the same data, e.g. two pipelines merging data into one build at once; nothing was stored), it sends the same
+request once more after a short pause (100 to 300 ms), silently. If that succeeds, the command succeeds as usual. If it
+answers a conflict again, the command exits `3` with the API's message. Any other `409`, every other 4xx and every 5xx or
+connection error is not retried: a pipeline that wants to retries on exit code `3`. The retry can't be switched off or
+configured.
 
 ## Commands
 

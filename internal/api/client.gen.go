@@ -17,6 +17,7 @@ import (
 
 // Defines values for IExceptionInfoKey.
 const (
+	IExceptionInfoKeyConflict       IExceptionInfoKey = "conflict"
 	IExceptionInfoKeyInvalidRequest IExceptionInfoKey = "invalid-request"
 	IExceptionInfoKeyNotFound       IExceptionInfoKey = "not-found"
 	IExceptionInfoKeyUnauthorized   IExceptionInfoKey = "unauthorized"
@@ -25,6 +26,8 @@ const (
 // Valid indicates whether the value is a known member of the IExceptionInfoKey enum.
 func (e IExceptionInfoKey) Valid() bool {
 	switch e {
+	case IExceptionInfoKeyConflict:
+		return true
 	case IExceptionInfoKeyInvalidRequest:
 		return true
 	case IExceptionInfoKeyNotFound:
@@ -472,6 +475,9 @@ type ProjectId = int64
 // ProjectName defines model for ProjectName.
 type ProjectName = string
 
+// Conflict Error response body.
+type Conflict = IExceptionInfo
+
 // InvalidRequest Error response body.
 type InvalidRequest = IExceptionInfo
 
@@ -725,7 +731,7 @@ type ClientInterface interface {
 
 	// MergeBuildDataWithBody Merge data into a build
 	//
-	// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. Returns the build.
+	// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The merged `data` may take at most 64 KiB of JSON; more is refused with `400` and nothing changes. Returns the build. A merge that loses to a concurrent change of the same build is refused with `409` and stores nothing.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -734,7 +740,7 @@ type ClientInterface interface {
 
 	// MergeBuildData Merge data into a build
 	//
-	// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. Returns the build.
+	// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The merged `data` may take at most 64 KiB of JSON; more is refused with `400` and nothing changes. Returns the build. A merge that loses to a concurrent change of the same build is refused with `409` and stores nothing.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -786,7 +792,7 @@ type ClientInterface interface {
 
 	// MergeDataToDeployedBuildsWithBody Merge data into all builds of a deployment
 	//
-	// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. Returns the deployment.
+	// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The deployment's own `data` is unchanged. If the merged `data` of any build would take more than 64 KiB of JSON, the answer is `400` and no build changes. A merge that loses to a concurrent change of one of the builds is refused with `409` and stores nothing. Returns the deployment with its merged builds.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -795,7 +801,7 @@ type ClientInterface interface {
 
 	// MergeDataToDeployedBuilds Merge data into all builds of a deployment
 	//
-	// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. Returns the deployment.
+	// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The deployment's own `data` is unchanged. If the merged `data` of any build would take more than 64 KiB of JSON, the answer is `400` and no build changes. A merge that loses to a concurrent change of one of the builds is refused with `409` and stores nothing. Returns the deployment with its merged builds.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -1178,7 +1184,7 @@ func (c *Client) CreateBuild(ctx context.Context, body CreateBuildJSONRequestBod
 
 // MergeBuildDataWithBody Merge data into a build
 //
-// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. Returns the build.
+// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The merged `data` may take at most 64 KiB of JSON; more is refused with `400` and nothing changes. Returns the build. A merge that loses to a concurrent change of the same build is refused with `409` and stores nothing.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1197,7 +1203,7 @@ func (c *Client) MergeBuildDataWithBody(ctx context.Context, buildId BuildId, co
 
 // MergeBuildData Merge data into a build
 //
-// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. Returns the build.
+// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The merged `data` may take at most 64 KiB of JSON; more is refused with `400` and nothing changes. Returns the build. A merge that loses to a concurrent change of the same build is refused with `409` and stores nothing.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1309,7 +1315,7 @@ func (c *Client) CreateDeployment(ctx context.Context, body CreateDeploymentJSON
 
 // MergeDataToDeployedBuildsWithBody Merge data into all builds of a deployment
 //
-// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. Returns the deployment.
+// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The deployment's own `data` is unchanged. If the merged `data` of any build would take more than 64 KiB of JSON, the answer is `400` and no build changes. A merge that loses to a concurrent change of one of the builds is refused with `409` and stores nothing. Returns the deployment with its merged builds.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1328,7 +1334,7 @@ func (c *Client) MergeDataToDeployedBuildsWithBody(ctx context.Context, deployme
 
 // MergeDataToDeployedBuilds Merge data into all builds of a deployment
 //
-// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. Returns the deployment.
+// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The deployment's own `data` is unchanged. If the merged `data` of any build would take more than 64 KiB of JSON, the answer is `400` and no build changes. A merge that loses to a concurrent change of one of the builds is refused with `409` and stores nothing. Returns the deployment with its merged builds.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -2709,7 +2715,7 @@ type ClientWithResponsesInterface interface {
 
 	// MergeBuildDataWithBodyWithResponse Merge data into a build
 	//
-	// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. Returns the build.
+	// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The merged `data` may take at most 64 KiB of JSON; more is refused with `400` and nothing changes. Returns the build. A merge that loses to a concurrent change of the same build is refused with `409` and stores nothing.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2718,7 +2724,7 @@ type ClientWithResponsesInterface interface {
 
 	// MergeBuildDataWithResponse Merge data into a build
 	//
-	// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. Returns the build.
+	// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The merged `data` may take at most 64 KiB of JSON; more is refused with `400` and nothing changes. Returns the build. A merge that loses to a concurrent change of the same build is refused with `409` and stores nothing.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2772,7 +2778,7 @@ type ClientWithResponsesInterface interface {
 
 	// MergeDataToDeployedBuildsWithBodyWithResponse Merge data into all builds of a deployment
 	//
-	// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. Returns the deployment.
+	// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The deployment's own `data` is unchanged. If the merged `data` of any build would take more than 64 KiB of JSON, the answer is `400` and no build changes. A merge that loses to a concurrent change of one of the builds is refused with `409` and stores nothing. Returns the deployment with its merged builds.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2781,7 +2787,7 @@ type ClientWithResponsesInterface interface {
 
 	// MergeDataToDeployedBuildsWithResponse Merge data into all builds of a deployment
 	//
-	// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. Returns the deployment.
+	// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The deployment's own `data` is unchanged. If the merged `data` of any build would take more than 64 KiB of JSON, the answer is `400` and no build changes. A merge that loses to a concurrent change of one of the builds is refused with `409` and stores nothing. Returns the deployment with its merged builds.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2949,6 +2955,8 @@ type NextBuildNumberResponse struct {
 	JSON200 *IBuildNumber
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -2959,6 +2967,11 @@ func (r NextBuildNumberResponse) GetJSON200() *IBuildNumber {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r NextBuildNumberResponse) GetJSON401() *Unauthorized {
 	return r.JSON401
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r NextBuildNumberResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -2997,6 +3010,8 @@ type SetBuildNumberResponse struct {
 	JSON200 *IBuildNumber
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -3007,6 +3022,11 @@ func (r SetBuildNumberResponse) GetJSON200() *IBuildNumber {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r SetBuildNumberResponse) GetJSON401() *Unauthorized {
 	return r.JSON401
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r SetBuildNumberResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -3095,6 +3115,8 @@ type SaveBuildSetResponse struct {
 	JSON400 *InvalidRequest
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -3110,6 +3132,11 @@ func (r SaveBuildSetResponse) GetJSON400() *InvalidRequest {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r SaveBuildSetResponse) GetJSON401() *Unauthorized {
 	return r.JSON401
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r SaveBuildSetResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -3251,6 +3278,8 @@ type ResolveBuildTemplatesResponse struct {
 	JSON200 *IBuildSet
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -3261,6 +3290,11 @@ func (r ResolveBuildTemplatesResponse) GetJSON200() *IBuildSet {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r ResolveBuildTemplatesResponse) GetJSON401() *Unauthorized {
 	return r.JSON401
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r ResolveBuildTemplatesResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -3297,11 +3331,18 @@ type DeleteBuildSetResponse struct {
 	HTTPResponse *http.Response
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r DeleteBuildSetResponse) GetJSON401() *Unauthorized {
 	return r.JSON401
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r DeleteBuildSetResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -3397,6 +3438,8 @@ type CreateBuildResponse struct {
 	JSON400 *InvalidRequest
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -3412,6 +3455,11 @@ func (r CreateBuildResponse) GetJSON400() *InvalidRequest {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r CreateBuildResponse) GetJSON401() *Unauthorized {
 	return r.JSON401
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r CreateBuildResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -3448,15 +3496,24 @@ type MergeBuildDataResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *IBuild
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *InvalidRequest
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r MergeBuildDataResponse) GetJSON200() *IBuild {
 	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r MergeBuildDataResponse) GetJSON400() *InvalidRequest {
+	return r.JSON400
 }
 
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
@@ -3467,6 +3524,11 @@ func (r MergeBuildDataResponse) GetJSON401() *Unauthorized {
 // GetJSON404 returns the response for an HTTP 404 `application/json` response
 func (r MergeBuildDataResponse) GetJSON404() *NotFound {
 	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r MergeBuildDataResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -3505,6 +3567,8 @@ type SearchBuildsResponse struct {
 	JSON200 *IBuildSearchResult
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -3515,6 +3579,11 @@ func (r SearchBuildsResponse) GetJSON200() *IBuildSearchResult {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r SearchBuildsResponse) GetJSON401() *Unauthorized {
 	return r.JSON401
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r SearchBuildsResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -3610,6 +3679,8 @@ type CreateDeploymentResponse struct {
 	JSON400 *InvalidRequest
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -3625,6 +3696,11 @@ func (r CreateDeploymentResponse) GetJSON400() *InvalidRequest {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r CreateDeploymentResponse) GetJSON401() *Unauthorized {
 	return r.JSON401
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r CreateDeploymentResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -3661,15 +3737,24 @@ type MergeDataToDeployedBuildsResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *IDeployment
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *InvalidRequest
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r MergeDataToDeployedBuildsResponse) GetJSON200() *IDeployment {
 	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r MergeDataToDeployedBuildsResponse) GetJSON400() *InvalidRequest {
+	return r.JSON400
 }
 
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
@@ -3680,6 +3765,11 @@ func (r MergeDataToDeployedBuildsResponse) GetJSON401() *Unauthorized {
 // GetJSON404 returns the response for an HTTP 404 `application/json` response
 func (r MergeDataToDeployedBuildsResponse) GetJSON404() *NotFound {
 	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r MergeDataToDeployedBuildsResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -3718,6 +3808,8 @@ type SearchDeploymentsResponse struct {
 	JSON200 *IDeploymentSearchResult
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -3728,6 +3820,11 @@ func (r SearchDeploymentsResponse) GetJSON200() *IDeploymentSearchResult {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r SearchDeploymentsResponse) GetJSON401() *Unauthorized {
 	return r.JSON401
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r SearchDeploymentsResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -3871,6 +3968,8 @@ type ActivateProjectResponse struct {
 	JSON401 *Unauthorized
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -3886,6 +3985,11 @@ func (r ActivateProjectResponse) GetJSON401() *Unauthorized {
 // GetJSON404 returns the response for an HTTP 404 `application/json` response
 func (r ActivateProjectResponse) GetJSON404() *NotFound {
 	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r ActivateProjectResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -3926,6 +4030,8 @@ type ActivateBranchResponse struct {
 	JSON401 *Unauthorized
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -3941,6 +4047,11 @@ func (r ActivateBranchResponse) GetJSON401() *Unauthorized {
 // GetJSON404 returns the response for an HTTP 404 `application/json` response
 func (r ActivateBranchResponse) GetJSON404() *NotFound {
 	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r ActivateBranchResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -3981,6 +4092,8 @@ type DeactivateBranchResponse struct {
 	JSON401 *Unauthorized
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -3996,6 +4109,11 @@ func (r DeactivateBranchResponse) GetJSON401() *Unauthorized {
 // GetJSON404 returns the response for an HTTP 404 `application/json` response
 func (r DeactivateBranchResponse) GetJSON404() *NotFound {
 	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r DeactivateBranchResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -4036,6 +4154,8 @@ type DeactivateProjectResponse struct {
 	JSON401 *Unauthorized
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -4051,6 +4171,11 @@ func (r DeactivateProjectResponse) GetJSON401() *Unauthorized {
 // GetJSON404 returns the response for an HTTP 404 `application/json` response
 func (r DeactivateProjectResponse) GetJSON404() *NotFound {
 	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r DeactivateProjectResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -4187,6 +4312,8 @@ type UpdateServerResponse struct {
 	JSON401 *Unauthorized
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -4202,6 +4329,11 @@ func (r UpdateServerResponse) GetJSON401() *Unauthorized {
 // GetJSON404 returns the response for an HTTP 404 `application/json` response
 func (r UpdateServerResponse) GetJSON404() *NotFound {
 	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r UpdateServerResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -4517,7 +4649,7 @@ func (c *ClientWithResponses) CreateBuildWithResponse(ctx context.Context, body 
 
 // MergeBuildDataWithBodyWithResponse Merge data into a build
 //
-// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. Returns the build.
+// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The merged `data` may take at most 64 KiB of JSON; more is refused with `400` and nothing changes. Returns the build. A merge that loses to a concurrent change of the same build is refused with `409` and stores nothing.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4532,7 +4664,7 @@ func (c *ClientWithResponses) MergeBuildDataWithBodyWithResponse(ctx context.Con
 
 // MergeBuildDataWithResponse Merge data into a build
 //
-// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. Returns the build.
+// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The merged `data` may take at most 64 KiB of JSON; more is refused with `400` and nothing changes. Returns the build. A merge that loses to a concurrent change of the same build is refused with `409` and stores nothing.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4622,7 +4754,7 @@ func (c *ClientWithResponses) CreateDeploymentWithResponse(ctx context.Context, 
 
 // MergeDataToDeployedBuildsWithBodyWithResponse Merge data into all builds of a deployment
 //
-// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. Returns the deployment.
+// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The deployment's own `data` is unchanged. If the merged `data` of any build would take more than 64 KiB of JSON, the answer is `400` and no build changes. A merge that loses to a concurrent change of one of the builds is refused with `409` and stores nothing. Returns the deployment with its merged builds.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4637,7 +4769,7 @@ func (c *ClientWithResponses) MergeDataToDeployedBuildsWithBodyWithResponse(ctx 
 
 // MergeDataToDeployedBuildsWithResponse Merge data into all builds of a deployment
 //
-// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. Returns the deployment.
+// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The deployment's own `data` is unchanged. If the merged `data` of any build would take more than 64 KiB of JSON, the answer is `400` and no build changes. A merge that loses to a concurrent change of one of the builds is refused with `409` and stores nothing. Returns the deployment with its merged builds.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4894,6 +5026,13 @@ func ParseNextBuildNumberResponse(rsp *http.Response) (*NextBuildNumberResponse,
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	}
 
 	return response, nil
@@ -4926,6 +5065,13 @@ func ParseSetBuildNumberResponse(rsp *http.Response) (*SetBuildNumberResponse, e
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 
@@ -4999,6 +5145,13 @@ func ParseSaveBuildSetResponse(rsp *http.Response) (*SaveBuildSetResponse, error
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 
@@ -5106,6 +5259,13 @@ func ParseResolveBuildTemplatesResponse(rsp *http.Response) (*ResolveBuildTempla
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	}
 
 	return response, nil
@@ -5134,6 +5294,13 @@ func ParseDeleteBuildSetResponse(rsp *http.Response) (*DeleteBuildSetResponse, e
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 
@@ -5215,6 +5382,13 @@ func ParseCreateBuildResponse(rsp *http.Response) (*CreateBuildResponse, error) 
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	}
 
 	return response, nil
@@ -5241,6 +5415,13 @@ func ParseMergeBuildDataResponse(rsp *http.Response) (*MergeBuildDataResponse, e
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest InvalidRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Unauthorized
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -5254,6 +5435,13 @@ func ParseMergeBuildDataResponse(rsp *http.Response) (*MergeBuildDataResponse, e
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 
@@ -5287,6 +5475,13 @@ func ParseSearchBuildsResponse(rsp *http.Response) (*SearchBuildsResponse, error
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 
@@ -5368,6 +5563,13 @@ func ParseCreateDeploymentResponse(rsp *http.Response) (*CreateDeploymentRespons
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	}
 
 	return response, nil
@@ -5394,6 +5596,13 @@ func ParseMergeDataToDeployedBuildsResponse(rsp *http.Response) (*MergeDataToDep
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest InvalidRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Unauthorized
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -5407,6 +5616,13 @@ func ParseMergeDataToDeployedBuildsResponse(rsp *http.Response) (*MergeDataToDep
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 
@@ -5440,6 +5656,13 @@ func ParseSearchDeploymentsResponse(rsp *http.Response) (*SearchDeploymentsRespo
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 
@@ -5554,6 +5777,13 @@ func ParseActivateProjectResponse(rsp *http.Response) (*ActivateProjectResponse,
 		}
 		response.JSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	}
 
 	return response, nil
@@ -5593,6 +5823,13 @@ func ParseActivateBranchResponse(rsp *http.Response) (*ActivateBranchResponse, e
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 
@@ -5634,6 +5871,13 @@ func ParseDeactivateBranchResponse(rsp *http.Response) (*DeactivateBranchRespons
 		}
 		response.JSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	}
 
 	return response, nil
@@ -5673,6 +5917,13 @@ func ParseDeactivateProjectResponse(rsp *http.Response) (*DeactivateProjectRespo
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 
@@ -5779,6 +6030,13 @@ func ParseUpdateServerResponse(rsp *http.Response) (*UpdateServerResponse, error
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 

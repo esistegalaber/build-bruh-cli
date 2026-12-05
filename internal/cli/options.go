@@ -76,7 +76,7 @@ func (o *options) connect(cmd *cobra.Command) (*instance, error) {
 	if err != nil {
 		return fail("%s", err)
 	}
-	httpClient := &http.Client{Transport: transport, Timeout: o.timeout}
+	httpClient := &http.Client{Transport: retryOnConflict{next: transport}, Timeout: o.timeout}
 	client, err := api.NewClientWithResponses(base, api.WithHTTPClient(httpClient), api.WithRequestEditorFn(bearer(token)))
 	if err != nil {
 		return fail("invalid --url %q: %s", rawURL, err)
