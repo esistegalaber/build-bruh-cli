@@ -3,8 +3,11 @@
 package cli_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -13,44 +16,56 @@ import (
 	"github.com/esistegalaber/build-bruh-cli/internal/itest"
 )
 
-// registerBuild creates a build through the API directly and returns it with its id.
-func registerBuild(t *testing.T, project, branch string, number int64, labels map[string]string) api.IBuild {
+// registerBuild registers a build with bruh and returns it with its id.
+func registerBuild(t *testing.T, project, branch string, number int64, data map[string]any) api.IBuild {
 	t.Helper()
-	client, err := api.NewClientWithResponses(itest.URL(), withTeamToken())
-	if err != nil {
-		t.Fatal(err)
-	}
-	build := api.IBuild{Project: project, Branch: branch, BuildNumber: number}
-	if len(labels) > 0 {
-		list := []api.IBuildLabel{}
-		for k, v := range labels {
-			list = append(list, api.IBuildLabel{Key: &k, Value: &v})
+	args := []string{"build", "register", "-o", "json", "--project", project, "--branch", branch, "--build-number", fmt.Sprint(number)}
+	if len(data) > 0 {
+		encoded, err := json.Marshal(data)
+		if err != nil {
+			t.Fatal(err)
 		}
-		build.Labels = &list
+		args = append(args, "--data-json", string(encoded))
 	}
-	resp, err := client.CreateBuildWithResponse(context.Background(), build)
-	if err != nil || resp.JSON200 == nil || resp.JSON200.Id == nil {
-		t.Fatalf("cannot register the build %s/%s #%d: %v, %s", project, branch, number, err, resp.Body)
+	code, stdout, stderr := bruh(args...)
+	var build api.IBuild
+	if code != 0 || stderr != "" || json.Unmarshal([]byte(stdout), &build) != nil || build.Id == nil {
+		t.Fatalf("cannot register the build %s/%s #%d: got code %d, stdout %q, stderr %q", project, branch, number, code, stdout, stderr)
 	}
-	return *resp.JSON200
+	return build
 }
 
-func saveBuildSet(t *testing.T, name string, templates ...api.IBuildTemplate) {
+// saveBuildSet saves a build set through the API: no command does. The templates are JSON objects, so that they
+// can carry data.
+func saveBuildSet(t *testing.T, name string, templates ...map[string]any) {
 	t.Helper()
-	client, err := api.NewClientWithResponses(itest.URL(), withTeamToken())
+	body, err := json.Marshal(map[string]any{"name": name, "buildTemplates": templates})
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp, err := client.SaveBuildSetWithResponse(context.Background(), api.IBuildSetTemplate{Name: &name, BuildTemplates: &templates})
-	if err != nil || resp.StatusCode() != 200 {
-		t.Fatalf("cannot save the build set %s: %v, %s", name, err, resp.Body)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, itest.URL()+"/api/v1/build-sets", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+itest.Token())
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("cannot save the build set %s: %v", name, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("cannot save the build set %s: %s", name, resp.Status)
 	}
 }
 
-func template(project, branch string, number *int64, labels map[string]string) api.IBuildTemplate {
-	t := api.IBuildTemplate{Project: &project, Branch: &branch, BuildNumber: number}
-	if len(labels) > 0 {
-		t.Labels = &labels
+func template(project, branch string, number *int64, data map[string]any) map[string]any {
+	t := map[string]any{"project": project, "branch": branch}
+	if number != nil {
+		t["buildNumber"] = *number
+	}
+	if len(data) > 0 {
+		t["data"] = data
 	}
 	return t
 }
@@ -61,15 +76,15 @@ func line(b api.IBuild) string {
 
 func TestResolveABuildSetAgainstARealAPI(t *testing.T) {
 	backend, ui, docs := itest.Name("t-backend"), itest.Name("t-ui"), itest.Name("t-docs")
-	registerBuild(t, backend, "main", 1, map[string]string{"qa": "passed"})
-	latestBackend := registerBuild(t, backend, "main", 2, map[string]string{"qa": "passed"})
+	registerBuild(t, backend, "main", 1, map[string]any{"qa": "passed"})
+	latestBackend := registerBuild(t, backend, "main", 2, map[string]any{"qa": "passed"})
 	registerBuild(t, backend, "main", 3, nil)
 	pinned := registerBuild(t, ui, "main", 1, nil)
 	registerBuild(t, ui, "main", 2, nil)
 	one := int64(1)
 	set := itest.Name("set")
 	saveBuildSet(t, set,
-		template(backend, "main", nil, map[string]string{"qa": "passed"}),
+		template(backend, "main", nil, map[string]any{"qa": "passed"}),
 		template(ui, "main", &one, nil))
 
 	code, stdout, stderr := bruh("build-set", "resolve", "--name", set)
@@ -88,7 +103,7 @@ func TestResolveABuildSetAgainstARealAPI(t *testing.T) {
 	// a template that matches no build is named, and --require-all turns it into a failure
 	set = itest.Name("set")
 	saveBuildSet(t, set,
-		template(backend, "main", nil, map[string]string{"qa": "passed"}),
+		template(backend, "main", nil, map[string]any{"qa": "passed"}),
 		template(docs, "main", nil, nil))
 	wantWarning := "bruh: warning: no build matches the template for project " + docs + "\n"
 	code, stdout, stderr = bruh("build-set", "resolve", "--name", set)
@@ -112,19 +127,19 @@ func TestResolveAnUnknownBuildSetAgainstARealAPI(t *testing.T) {
 
 func TestVerifyTemplatesAgainstARealAPI(t *testing.T) {
 	backend, docs := itest.Name("t-backend"), itest.Name("t-docs")
-	registerBuild(t, backend, "release/1.0", 1, map[string]string{"qa": "passed", "image": "reg/app:1=x"})
-	latest := registerBuild(t, backend, "release/1.0", 2, map[string]string{"qa": "passed", "image": "reg/app:2=x"})
-	registerBuild(t, backend, "release/1.0", 3, map[string]string{"qa": "failed"})
+	registerBuild(t, backend, "release/1.0", 1, map[string]any{"qa": "passed", "image": "reg/app:1=x"})
+	latest := registerBuild(t, backend, "release/1.0", 2, map[string]any{"qa": "passed", "image": "reg/app:2=x"})
+	registerBuild(t, backend, "release/1.0", 3, map[string]any{"qa": "failed"})
 
-	code, stdout, stderr := bruh("build-set", "verify", "--template", "project="+backend+",branch=release/1.0,label.qa=passed")
+	code, stdout, stderr := bruh("build-set", "verify", "--template", "project="+backend+",branch=release/1.0,data.qa=passed")
 	if code != 0 || stdout != line(latest) || stderr != "" {
 		t.Errorf("latest: got code %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 
-	// a label value with "=" splits at the first one
-	code, stdout, stderr = bruh("build-set", "verify", "--template", "project="+backend+",branch=release/1.0,label.image=reg/app:2=x")
+	// a data value with "=" splits at the first one
+	code, stdout, stderr = bruh("build-set", "verify", "--template", "project="+backend+",branch=release/1.0,data.image=reg/app:2=x")
 	if code != 0 || stdout != line(latest) || stderr != "" {
-		t.Errorf("label with =: got code %d, stdout %q, stderr %q", code, stdout, stderr)
+		t.Errorf("data with =: got code %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 
 	// a pinned number that doesn't exist, and a project that doesn't exist

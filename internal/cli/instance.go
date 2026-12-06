@@ -42,6 +42,9 @@ func (in *instance) check(resp response, err error) error {
 	switch {
 	case status == http.StatusOK:
 		return nil
+	case status == http.StatusConflict && isConflict(resp.GetBody()):
+		// The transport has already sent the request twice: a retry by the pipeline may well succeed.
+		return unavailable("%s", exceptionInfo(resp.GetBody()))
 	case status >= 400 && status < 500:
 		if info := exceptionInfo(resp.GetBody()); info != "" {
 			return refused("%s", info)

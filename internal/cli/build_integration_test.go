@@ -16,11 +16,11 @@ import (
 )
 
 // register registers a build and returns its id, failing the test if bruh doesn't print one.
-func register(t *testing.T, project, branch string, number int, labels ...string) string {
+func register(t *testing.T, project, branch string, number int, data ...string) string {
 	t.Helper()
 	args := []string{"build", "register", "--project", project, "--branch", branch, "--build-number", strconv.Itoa(number)}
-	for _, l := range labels {
-		args = append(args, "--label", l)
+	for _, pair := range data {
+		args = append(args, "--data", pair)
 	}
 	code, stdout, stderr := bruh(args...)
 	id := strings.TrimSuffix(stdout, "\n")
@@ -58,7 +58,7 @@ func numbers(t *testing.T, lines []string) []string {
 
 func sameList(got, want []string) bool { return strings.Join(got, ",") == strings.Join(want, ",") }
 
-func TestRegisterLabelAndSearchABuild(t *testing.T) {
+func TestRegisterMergeDataAndSearchABuild(t *testing.T) {
 	project := itest.Name("t")
 	n := bruhOutput(t, "build-number", "next", "--project", project, "--branch", "main")
 
@@ -67,19 +67,22 @@ func TestRegisterLabelAndSearchABuild(t *testing.T) {
 	if got := found(t, "--project", project, "--branch", "main"); !sameList(got, []string{fmt.Sprintf("%s\tmain\t1\t%s", project, id)}) {
 		t.Errorf("search found %q", got)
 	}
-	code, stdout, stderr := bruh("build", "label", "-o", "json", "--id", id, "--label", "qa=passed")
-	var labelled struct {
-		Labels []struct{ Key, Value string }
+	// merge-data answers with the build it was called for
+	code, stdout, stderr := bruh("build", "merge-data", "-o", "json", "--id", id, "--data", "qa=passed")
+	var merged struct {
+		ID   int64 `json:"id"`
+		Data map[string]any
 	}
-	if err := json.Unmarshal([]byte(stdout), &labelled); err != nil || code != 0 || stderr != "" || len(labelled.Labels) != 3 {
-		t.Fatalf("label: got code %d, stdout %q, stderr %q, error %v", code, stdout, stderr, err)
+	if err := json.Unmarshal([]byte(stdout), &merged); err != nil || code != 0 || stderr != "" || fmt.Sprint(merged.ID) != id ||
+		merged.Data["git-sha"] != "abc" {
+		t.Fatalf("merge-data: got code %d, stdout %q, stderr %q, error %v", code, stdout, stderr, err)
 	}
-	if got := found(t, "--project", project, "--label", "qa=passed"); len(got) != 1 {
-		t.Errorf("search by the new label found %q", got)
+	if got := found(t, "--project", project, "--data", "git-sha=abc"); len(got) != 1 {
+		t.Errorf("search by the registered data found %q", got)
 	}
 	// the = in a value survived the round trip
-	if got := found(t, "--project", project, "--label", "url=http://x/?a=b"); len(got) != 1 {
-		t.Errorf("search by a label with = in its value found %q", got)
+	if got := found(t, "--project", project, "--data", "url=http://x/?a=b"); len(got) != 1 {
+		t.Errorf("search by data with = in its value found %q", got)
 	}
 }
 
@@ -99,71 +102,72 @@ func TestRegisterAsJSON(t *testing.T) {
 	project := itest.Name("t")
 
 	code, stdout, stderr := bruh("build", "register", "-o", "json", "--project", project, "--branch", "main", "--build-number", "5",
-		"--label", "a=b")
+		"--data", "a=b")
 
 	var build struct {
 		ID          int64 `json:"id"`
 		Project     string
 		BuildNumber int64
-		Labels      []struct{ Key, Value string }
+		Data        map[string]any
 	}
 	if err := json.Unmarshal([]byte(stdout), &build); err != nil || code != 0 || stderr != "" ||
-		build.ID == 0 || build.Project != project || build.BuildNumber != 5 || len(build.Labels) != 1 || build.Labels[0].Key != "a" {
+		build.ID == 0 || build.Project != project || build.BuildNumber != 5 || len(build.Data) != 1 || build.Data["a"] != "b" {
 		t.Errorf("got code %d, stdout %q, stderr %q, error %v", code, stdout, stderr, err)
 	}
 }
 
-func TestRegisterAndLabelFromFiles(t *testing.T) {
+func TestRegisterAndMergeDataFromFiles(t *testing.T) {
 	project := itest.Name("t")
 	dir := t.TempDir()
 	buildFile := filepath.Join(dir, "build.json")
-	labelFile := filepath.Join(dir, "labels.json")
+	dataFile := filepath.Join(dir, "data.json")
 	write := func(path, content string) {
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	write(buildFile, fmt.Sprintf(`{"project":%q,"branch":"main","buildNumber":3,"labels":[{"key":"git-sha","value":"abc"}]}`, project))
-	write(labelFile, `{"qa":"passed","docker-image":"backend:3"}`)
+	write(buildFile, fmt.Sprintf(`{"project":%q,"branch":"main","buildNumber":3,"data":{"git-sha":"abc","tests":{"passed":120,"failed":0}}}`, project))
+	write(dataFile, `{"qa":"passed","tests":{"passed":120,"failed":0}}`)
 
 	code, id, stderr := bruh("build", "register", "--file", buildFile)
 	if code != 0 || stderr != "" || id == "" {
 		t.Fatalf("register: got code %d, stdout %q, stderr %q", code, id, stderr)
 	}
-	code, stdout, stderr := bruh("build", "label", "--project", project, "--branch", "main", "--build-number", "3", "--file", labelFile)
+	code, stdout, stderr := bruh("build", "merge-data", "--project", project, "--branch", "main", "--build-number", "3", "--data-file", dataFile)
 	if code != 0 || stdout != id || stderr != "" {
-		t.Fatalf("label: got code %d, stdout %q, stderr %q; want %q", code, stdout, stderr, id)
+		t.Fatalf("merge-data: got code %d, stdout %q, stderr %q; want %q", code, stdout, stderr, id)
 	}
-	if got := found(t, "--project", project, "--label", "docker-image=backend:3"); len(got) != 1 {
-		t.Errorf("search found %q", got)
+	// the data of the file is found again, at any depth
+	if got := found(t, "--project", project, "--data-json", `{"tests":{"passed":120}}`); len(got) != 1 {
+		t.Errorf("search by nested data found %q", got)
+	}
+	if got := found(t, "--project", project, "--data", "git-sha=abc"); len(got) != 1 {
+		t.Errorf("search by the registered data found %q", got)
 	}
 }
 
-func TestLabelFindsTheBuildByProjectBranchAndNumber(t *testing.T) {
+func TestMergeDataFindsTheBuildByProjectBranchAndNumber(t *testing.T) {
 	project := itest.Name("t")
 	for n := 1; n <= 3; n++ {
 		register(t, project, "main", n)
 	}
 	id := register(t, project, "release/1.0", 2)
 
-	// number 2 exists on both branches; the one of release/1.0 is labelled
-	code, stdout, stderr := bruh("build", "label", "--project", project, "--branch", "release/1.0", "--build-number", "2", "--label", "qa=passed")
+	// number 2 exists on both branches; the build of release/1.0 is the one merged into
+	code, stdout, stderr := bruh("build", "merge-data", "--project", project, "--branch", "release/1.0", "--build-number", "2", "--data", "qa=passed")
 
 	if code != 0 || stdout != id+"\n" || stderr != "" {
 		t.Fatalf("got code %d, stdout %q, stderr %q; want %q", code, stdout, stderr, id)
 	}
-	if got := found(t, "--project", project, "--label", "qa=passed"); len(got) != 1 || !strings.Contains(got[0], "release/1.0\t2\t"+id) {
-		t.Errorf("search found %q", got)
-	}
 
-	code, stdout, stderr = bruh("build", "label", "--project", project, "--branch", "main", "--build-number", "9", "--label", "qa=passed")
+	code, stdout, stderr = bruh("build", "merge-data", "--project", project, "--branch", "main", "--build-number", "9", "--data", "qa=passed")
 	if want := fmt.Sprintf("bruh: no build 9 of project %q, branch \"main\"\n", project); code != cli.ExitRefused || stdout != "" || stderr != want {
 		t.Errorf("no match: got code %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 }
 
-func TestLabelOfAnUnknownIDIsRefused(t *testing.T) {
-	code, stdout, stderr := bruh("build", "label", "--id", "999999999", "--label", "qa=passed")
+func TestMergeDataOfAnUnknownIDIsRefused(t *testing.T) {
+	code, stdout, stderr := bruh("build", "merge-data", "--id", "999999999", "--data", "qa=passed")
 
 	if code != cli.ExitRefused || stdout != "" || !strings.HasPrefix(stderr, "bruh: ") || strings.Count(stderr, "\n") != 1 {
 		t.Errorf("got code %d, stdout %q, stderr %q", code, stdout, stderr)
@@ -204,20 +208,27 @@ func TestSearchFiltersSortsAndLimits(t *testing.T) {
 	}
 }
 
-// A search with several labels finds the builds that carry ANY of them.
-func TestSearchByLabelsMatchesAnyOfThem(t *testing.T) {
+// A search with several data pairs finds the builds whose data contains ALL of them, at any depth.
+func TestSearchByDataMatchesBuildsThatContainAllOfIt(t *testing.T) {
 	project := itest.Name("t")
 	register(t, project, "main", 1, "qa=passed")
 	register(t, project, "main", 2, "env=prod")
-	register(t, project, "main", 3, "qa=failed")
-	register(t, project, "main", 4)
+	register(t, project, "main", 3, "qa=passed", "env=prod")
+	register(t, project, "main", 4, "qa=failed")
+	register(t, project, "main", 5)
+	code, _, stderr := bruh("build", "register", "--project", project, "--branch", "main", "--build-number", "6",
+		"--data-json", `{"qa":"passed","tests":{"passed":120,"failed":0}}`)
+	if code != 0 || stderr != "" {
+		t.Fatalf("register: got code %d, stderr %q", code, stderr)
+	}
 
-	one := numbers(t, found(t, "--project", project, "--label", "qa=passed"))
-	either := numbers(t, found(t, "--project", project, "--label", "qa=passed", "--label", "env=prod"))
-	latest := numbers(t, found(t, "--project", project, "--label", "qa=passed", "--label", "env=prod", "--limit", "1"))
+	one := numbers(t, found(t, "--project", project, "--data", "qa=passed"))
+	both := numbers(t, found(t, "--project", project, "--data", "qa=passed", "--data", "env=prod"))
+	latest := numbers(t, found(t, "--project", project, "--data", "qa=passed", "--limit", "1"))
+	nested := numbers(t, found(t, "--project", project, "--data-json", `{"tests":{"passed":120}}`))
 
-	if !sameList(one, []string{"1"}) || !sameList(either, []string{"2", "1"}) || !sameList(latest, []string{"2"}) {
-		t.Errorf("got %v, %v and %v", one, either, latest)
+	if !sameList(one, []string{"6", "3", "1"}) || !sameList(both, []string{"3"}) || !sameList(latest, []string{"6"}) || !sameList(nested, []string{"6"}) {
+		t.Errorf("got %v, %v, %v and %v", one, both, latest, nested)
 	}
 }
 

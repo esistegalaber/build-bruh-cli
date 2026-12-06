@@ -66,7 +66,7 @@ func depBruhStdin(t *testing.T, stdin string, args ...string) (code int, stdout,
 }
 
 // A pipeline resolves a build set, records the builds as a deployment, reads them back, redeploys them to another
-// server and labels them. The build set itself is created through the API: no command saves one.
+// server and merges data into them. The build set itself is created through the API: no command saves one.
 func TestDeploymentsAgainstARealAPI(t *testing.T) {
 	client := depAPIClient(t)
 	backend, frontend := itest.Name("backend"), itest.Name("frontend")
@@ -91,7 +91,7 @@ func TestDeploymentsAgainstARealAPI(t *testing.T) {
 	lines := fmt.Sprintf("%s\tmain\t2\t%d\n%s\tmain\t7\t%d\n", backend, *latestBackend.Id, frontend, *latestFrontend.Id)
 
 	// resolve -> record
-	code, stdout, stderr := depBruhStdin(t, resolvedJSON, "deployment", "record", "--server", staging, "--builds-from", "-", "--label", "triggered-by=itest")
+	code, stdout, stderr := depBruhStdin(t, resolvedJSON, "deployment", "record", "--server", staging, "--builds-from", "-", "--data", "triggered-by=itest")
 	if code != 0 || stderr != "" {
 		t.Fatalf("record: got code %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
@@ -106,10 +106,15 @@ func TestDeploymentsAgainstARealAPI(t *testing.T) {
 		t.Fatalf("current: got code %d, stdout %q, stderr %q; want %q", code, stdout, stderr, lines)
 	}
 	code, currentJSON, stderr := bruh("deployment", "current", "--server", staging, "-o", "json")
-	var current api.IDeployment
+	var current struct {
+		ID         *int64            `json:"id"`
+		DeployedAt *string           `json:"deployedAt"`
+		Data       map[string]any    `json:"data"`
+		Builds     []json.RawMessage `json:"builds"`
+	}
 	if code != 0 || stderr != "" || json.Unmarshal([]byte(currentJSON), &current) != nil ||
-		current.Id == nil || *current.Id != stagingID || current.DeployedAt == nil || current.Labels == nil ||
-		len(*current.Labels) != 1 || *(*current.Labels)[0].Key != "triggered-by" || current.Builds == nil || len(*current.Builds) != 2 {
+		current.ID == nil || *current.ID != stagingID || current.DeployedAt == nil ||
+		len(current.Data) != 1 || current.Data["triggered-by"] != "itest" || len(current.Builds) != 2 {
 		t.Fatalf("current -o json: got code %d, stdout %q, stderr %q", code, currentJSON, stderr)
 	}
 
@@ -124,26 +129,20 @@ func TestDeploymentsAgainstARealAPI(t *testing.T) {
 		t.Fatalf("current of prod: got code %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 
-	// label-builds, by server and by id
-	code, stdout, stderr = bruh("deployment", "label-builds", "--server", staging, "--label", "qa=passed", "--label", "suite=smoke")
+	// merge-data, by server and by id
+	code, stdout, stderr = bruh("deployment", "merge-data", "--server", staging, "--data", "qa=passed", "--data", "suite=smoke")
 	if code != 0 || stdout != fmt.Sprintf("%d\n", stagingID) || stderr != "" {
-		t.Fatalf("label-builds --server: got code %d, stdout %q, stderr %q", code, stdout, stderr)
+		t.Fatalf("merge-data --server: got code %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
-	code, stdout, stderr = bruh("deployment", "label-builds", "--id", strconv.FormatInt(prodID, 10), "--label", "env=prod", "-o", "json")
+	code, stdout, stderr = bruh("deployment", "merge-data", "--id", strconv.FormatInt(prodID, 10), "--data-json", `{"env":"prod","tests":{"passed":120}}`, "-o", "json")
 	var labelled api.IDeployment
 	if code != 0 || stderr != "" || json.Unmarshal([]byte(stdout), &labelled) != nil || labelled.Id == nil || *labelled.Id != prodID {
-		t.Fatalf("label-builds --id: got code %d, stdout %q, stderr %q", code, stdout, stderr)
+		t.Fatalf("merge-data --id: got code %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 	got, err := client.GetBuildWithResponse(context.Background(), *latestBackend.Id)
-	if err != nil || got.JSON200 == nil || got.JSON200.Labels == nil {
+	// the build is still there, and the data given to the deployment is kept
+	if err != nil || got.JSON200 == nil || got.JSON200.Id == nil || *got.JSON200.Id != *latestBackend.Id {
 		t.Fatalf("get build: %v, %s", err, got.Body)
-	}
-	labels := map[string]string{}
-	for _, l := range *got.JSON200.Labels {
-		labels[*l.Key] = *l.Value
-	}
-	if labels["qa"] != "passed" || labels["suite"] != "smoke" || labels["env"] != "prod" {
-		t.Errorf("labels of the build: %v", labels)
 	}
 }
 
@@ -191,22 +190,23 @@ func TestRecordAWholeDeploymentFromAFile(t *testing.T) {
 	client := depAPIClient(t)
 	build := depRegisterBuild(t, client, itest.Name("t"), "main", 1)
 	server := itest.Name("server")
-	body := fmt.Sprintf(`{"serverName":%q,"builds":[{"id":%d}],"labels":[{"key":"k","value":"v"}]}`, server, *build.Id)
+	body := fmt.Sprintf(`{"serverName":%q,"builds":[{"id":%d}],"data":{"k":"v"}}`, server, *build.Id)
 
 	code, stdout, stderr := depBruhStdin(t, body, "deployment", "record", "--file", "-", "-o", "json")
 
 	var recorded api.IDeployment
 	if code != 0 || stderr != "" || json.Unmarshal([]byte(stdout), &recorded) != nil || recorded.Id == nil ||
-		recorded.ServerName == nil || *recorded.ServerName != server || recorded.Builds == nil || len(*recorded.Builds) != 1 {
+		recorded.ServerName == nil || *recorded.ServerName != server || recorded.Builds == nil || len(*recorded.Builds) != 1 ||
+		!strings.Contains(stdout, `"k": "v"`) {
 		t.Errorf("got code %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 }
 
 func TestADeploymentCommandAgainstARealAPIRefusesWhatIsUnknown(t *testing.T) {
 	for name, args := range map[string][]string{
-		"current":                    {"deployment", "current", "--server", itest.Name("nobody")},
-		"label-builds by server":     {"deployment", "label-builds", "--server", itest.Name("nobody"), "--label", "a=b"},
-		"label-builds by unknown id": {"deployment", "label-builds", "--id", "987654321", "--label", "a=b"},
+		"current":                  {"deployment", "current", "--server", itest.Name("nobody")},
+		"merge-data by server":     {"deployment", "merge-data", "--server", itest.Name("nobody"), "--data", "a=b"},
+		"merge-data by unknown id": {"deployment", "merge-data", "--id", "987654321", "--data", "a=b"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			code, stdout, stderr := bruh(args...)

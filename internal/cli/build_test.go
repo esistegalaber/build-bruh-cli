@@ -65,11 +65,12 @@ func writeFile(t *testing.T, content string) string {
 
 const registered = `{"id":42,"project":"backend","branch":"main","buildNumber":17,"labels":[{"id":1,"key":"git-sha","value":"abc"}]}`
 
-func TestRegisterSendsTheBuildAndPrintsTheID(t *testing.T) {
+// TC2
+func TestRegisterSendsTheDataPairsAndPrintsTheID(t *testing.T) {
 	srv, calls := route(t, func(call) (int, string) { return 200, registered })
 
 	code, stdout, stderr := bruh(t, "build", "register", "--url", srv.URL, "--project", "backend", "--branch", "main",
-		"--build-number", "17", "--label", "git-sha=abc", "--label", "url=http://x/?a=b", "--label", "empty=")
+		"--build-number", "17", "--data", "git-sha=abc", "--data", "image=backend:4=x")
 
 	if code != 0 || stdout != "42\n" || stderr != "" {
 		t.Fatalf("got code %d, stdout %q, stderr %q", code, stdout, stderr)
@@ -78,8 +79,7 @@ func TestRegisterSendsTheBuildAndPrintsTheID(t *testing.T) {
 	if len(c) != 1 || c[0].method != "POST" || c[0].path != "/api/v1/builds/create" {
 		t.Fatalf("calls: %v", c)
 	}
-	want := `{"project":"backend","branch":"main","buildNumber":17,"labels":[` +
-		`{"key":"git-sha","value":"abc"},{"key":"url","value":"http://x/?a=b"},{"key":"empty","value":""}]}`
+	want := `{"project":"backend","branch":"main","buildNumber":17,"data":{"git-sha":"abc","image":"backend:4=x"}}`
 	if !jsonEqual(t, c[0].body, want) {
 		t.Errorf("sent %s, want %s", c[0].body, want)
 	}
@@ -97,19 +97,7 @@ func jsonEqual(t *testing.T, a, b string) bool {
 	return reflect.DeepEqual(x, y)
 }
 
-func TestRegisterSendsDuplicateLabelKeys(t *testing.T) {
-	srv, calls := route(t, func(call) (int, string) { return 200, registered })
-
-	code, _, stderr := bruh(t, "build", "register", "--url", srv.URL, "--project", "p", "--branch", "b",
-		"--build-number", "1", "--label", "tag=a", "--label", "tag=b")
-
-	want := `{"project":"p","branch":"b","buildNumber":1,"labels":[{"key":"tag","value":"a"},{"key":"tag","value":"b"}]}`
-	if code != 0 || len(calls()) != 1 || !jsonEqual(t, calls()[0].body, want) {
-		t.Errorf("got code %d, stderr %q, calls %v", code, stderr, calls())
-	}
-}
-
-func TestRegisterWithoutLabelsSendsNone(t *testing.T) {
+func TestRegisterWithoutDataSendsNone(t *testing.T) {
 	srv, calls := route(t, func(call) (int, string) { return 200, registered })
 
 	code, _, _ := bruh(t, "build", "register", "--url", srv.URL, "--project", "p", "--branch", "b", "--build-number", "0")
@@ -133,7 +121,7 @@ func TestRegisterPrintsTheBuildWithJSONOutput(t *testing.T) {
 }
 
 func TestRegisterFromAFileAndFromStandardInput(t *testing.T) {
-	content := `{"project":"backend","branch":"main","buildNumber":17,"labels":[{"key":"qa","value":"passed"}]}`
+	content := `{"project":"backend","branch":"main","buildNumber":17,"data":{"qa":"passed","tests":{"passed":120}}}`
 	srv, calls := route(t, func(call) (int, string) { return 200, registered })
 
 	t.Run("file", func(t *testing.T) {
@@ -171,8 +159,6 @@ func TestBuildUsageErrors(t *testing.T) {
 	badFile := writeFile(t, `{"project":`)
 	unknownField := writeFile(t, `{"project":"p","branch":"b","buildNumber":1,"build_number":2}`)
 	twoValues := writeFile(t, `{} {}`)
-	notLabels := writeFile(t, `{"qa":1}`)
-	emptyLabels := writeFile(t, `{}`)
 	missing := filepath.Join(t.TempDir(), "missing.json")
 	u := []string{"--url", "http://x.example.com"}
 	join := func(parts ...[]string) []string {
@@ -194,16 +180,10 @@ func TestBuildUsageErrors(t *testing.T) {
 			"--build-number required (or --file)"},
 		{"register: empty project", join([]string{"build", "register"}, u, []string{"--project", "", "--branch", "b", "--build-number", "1"}),
 			"--project and --branch must not be empty"},
-		{"register: label without =", join([]string{"build", "register"}, u, target, []string{"--label", "qa"}),
-			`invalid --label "qa": use key=value`},
-		{"register: label with an empty key", join([]string{"build", "register"}, u, target, []string{"--label", "=passed"}),
-			`invalid --label "=passed": the key must not be empty`},
 		{"register: build number that isn't one", join([]string{"build", "register"}, u, []string{"--build-number", "x"}),
 			`invalid argument "x" for "--build-number" flag`},
 		{"register: file and flags", join([]string{"build", "register"}, u, target, []string{"--file", file}),
 			"--file replaces --project, --branch, --build-number, it can't be combined with them"},
-		{"register: file and label", join([]string{"build", "register"}, u, []string{"--file", file, "--label", "a=b"}),
-			"--file replaces --label, it can't be combined with them"},
 		{"register: missing file", join([]string{"build", "register"}, u, []string{"--file", missing}), `cannot read --file "` + missing + `": `},
 		{"register: file that isn't JSON", join([]string{"build", "register"}, u, []string{"--file", badFile}),
 			`invalid JSON in --file "` + badFile + `": `},
@@ -211,31 +191,17 @@ func TestBuildUsageErrors(t *testing.T) {
 			`invalid JSON in --file "` + unknownField + `": json: unknown field "build_number"`},
 		{"register: file with two values", join([]string{"build", "register"}, u, []string{"--file", twoValues}),
 			`invalid JSON in --file "` + twoValues + `": more than one value`},
-		{"label: no build chosen", join([]string{"build", "label"}, u, []string{"--label", "a=b"}),
+		{"merge-data: no build chosen", join([]string{"build", "merge-data"}, u, []string{"--data", "a=b"}),
 			"choose the build: --id, or --project, --branch and --build-number"},
-		{"label: id and project", join([]string{"build", "label"}, u, []string{"--id", "4", "--project", "p", "--label", "a=b"}),
+		{"merge-data: id and project", join([]string{"build", "merge-data"}, u, []string{"--id", "4", "--project", "p", "--data", "a=b"}),
 			"choose the build by --id or by --project, --branch and --build-number, not both"},
-		{"label: id and build number", join([]string{"build", "label"}, u, []string{"--id", "4", "--build-number", "1", "--label", "a=b"}),
+		{"merge-data: id and build number", join([]string{"build", "merge-data"}, u, []string{"--id", "4", "--build-number", "1", "--data", "a=b"}),
 			"choose the build by --id or by --project, --branch and --build-number, not both"},
-		{"label: project only", join([]string{"build", "label"}, u, []string{"--project", "p", "--label", "a=b"}),
+		{"merge-data: project only", join([]string{"build", "merge-data"}, u, []string{"--project", "p", "--data", "a=b"}),
 			"--branch, --build-number required to choose the build (or --id)"},
-		{"label: empty branch", join([]string{"build", "label"}, u, []string{"--project", "p", "--branch", "", "--build-number", "1", "--label", "a=b"}),
+		{"merge-data: empty branch", join([]string{"build", "merge-data"}, u, []string{"--project", "p", "--branch", "", "--build-number", "1", "--data", "a=b"}),
 			"--project and --branch must not be empty"},
-		{"label: no labels", join([]string{"build", "label"}, u, []string{"--id", "4"}), "no labels to add: pass --label key=value or --file"},
-		{"label: duplicate key", join([]string{"build", "label"}, u, []string{"--id", "4", "--label", "a=1", "--label", "a=2"}),
-			`--label "a" is given more than once: the API takes one value per key`},
-		{"label: empty key", join([]string{"build", "label"}, u, []string{"--id", "4", "--label", "=1"}),
-			`invalid --label "=1": the key must not be empty`},
-		{"label: file and label", join([]string{"build", "label"}, u, []string{"--id", "4", "--file", file, "--label", "a=b"}),
-			"--file replaces --label, it can't be combined with them"},
-		{"label: file with a value that isn't a string", join([]string{"build", "label"}, u, []string{"--id", "4", "--file", notLabels}),
-			`invalid JSON in --file "` + notLabels + `": `},
-		{"label: file without labels", join([]string{"build", "label"}, u, []string{"--id", "4", "--file", emptyLabels}),
-			"no labels to add: pass --label key=value or --file"},
-		{"label: id that isn't one", join([]string{"build", "label"}, u, []string{"--id", "x"}), `invalid argument "x" for "--id" flag`},
-		{"search: duplicate label key", join([]string{"build", "search"}, u, []string{"--label", "a=1", "--label", "a=2"}),
-			`--label "a" is given more than once: the API takes one value per key`},
-		{"search: label without =", join([]string{"build", "search"}, u, []string{"--label", "a"}), `invalid --label "a": use key=value`},
+		{"merge-data: id that isn't one", join([]string{"build", "merge-data"}, u, []string{"--id", "x"}), `invalid argument "x" for "--id" flag`},
 		{"search: all and limit", join([]string{"build", "search"}, u, []string{"--all", "--limit", "5"}), "--all and --limit can't be combined"},
 		{"search: limit 0", join([]string{"build", "search"}, u, []string{"--limit", "0"}), "invalid --limit 0: it must be at least 1"},
 		{"search: bad order", join([]string{"build", "search"}, u, []string{"--order", "up"}), `invalid --order "up": use asc or desc`},
@@ -251,7 +217,7 @@ func TestBuildUsageErrors(t *testing.T) {
 			code, stdout, stderr := bruh(t, tt.args...)
 
 			lines := strings.SplitN(stderr, "\n", 2)
-			if code != ExitUsage || stdout != "" || !strings.HasPrefix(lines[0], "bruh: "+tt.problem) ||
+			if code != ExitUsage || stdout != "" || !strings.HasPrefix(lines[0], "bruh: "+tt.problem) || strings.Contains(lines[0], "unknown flag") ||
 				len(lines) != 2 || !strings.HasPrefix(lines[1], "Run 'bruh build") || !strings.HasSuffix(lines[1], " --help' for usage.\n") {
 				t.Errorf("got code %d, stdout %q, stderr %q; want problem %q", code, stdout, stderr, tt.problem)
 			}
@@ -261,9 +227,9 @@ func TestBuildUsageErrors(t *testing.T) {
 
 func TestBuildCommandsExitCodes(t *testing.T) {
 	commands := map[string][]string{
-		"register": {"build", "register", "--project", "p", "--branch", "b", "--build-number", "1"},
-		"label":    {"build", "label", "--id", "4", "--label", "a=b"},
-		"search":   {"build", "search"},
+		"register":   {"build", "register", "--project", "p", "--branch", "b", "--build-number", "1"},
+		"merge-data": {"build", "merge-data", "--id", "4", "--data", "a=b"},
+		"search":     {"build", "search"},
 	}
 	tests := []struct {
 		name   string
@@ -314,46 +280,7 @@ func TestRegisterOfAResponseWithoutAnID(t *testing.T) {
 	}
 }
 
-func TestLabelByIDSendsTheLabelsAsAMap(t *testing.T) {
-	srv, calls := route(t, func(call) (int, string) { return 200, registered })
-
-	code, stdout, stderr := bruh(t, "build", "label", "--url", srv.URL, "--id", "42", "--label", "qa=passed", "--label", "n=a=b")
-
-	if code != 0 || stdout != "42\n" || stderr != "" {
-		t.Fatalf("got code %d, stdout %q, stderr %q", code, stdout, stderr)
-	}
-	c := calls()
-	if len(c) != 1 || c[0].method != "POST" || c[0].path != "/api/v1/builds/add-labels/42" || !jsonEqual(t, c[0].body, `{"qa":"passed","n":"a=b"}`) {
-		t.Errorf("calls: %v", c)
-	}
-}
-
-func TestLabelByProjectBranchAndNumberLooksTheBuildUp(t *testing.T) {
-	srv, calls := route(t, func(c call) (int, string) {
-		if c.path == "/api/v1/builds/search" {
-			// the API's exclusive bounds also let the neighbours through in a bad server; bruh picks the exact one
-			return 200, `{"data":[{"id":41,"project":"backend","branch":"main","buildNumber":16},` + registered + `],"hasNext":false}`
-		}
-		return 200, `{"id":42,"project":"backend","branch":"main","buildNumber":17,"labels":[{"key":"qa","value":"passed"}]}`
-	})
-
-	code, stdout, stderr := bruh(t, "build", "label", "-o", "json", "--url", srv.URL, "--project", "backend", "--branch", "main",
-		"--build-number", "17", "--label", "qa=passed")
-
-	if code != 0 || stderr != "" || !strings.HasPrefix(stdout, "{\n  \"id\": 42,") || !strings.Contains(stdout, `"value": "passed"`) {
-		t.Fatalf("got code %d, stdout %q, stderr %q", code, stdout, stderr)
-	}
-	c := calls()
-	if len(c) != 2 || c[0].path != "/api/v1/builds/search" || c[1].path != "/api/v1/builds/add-labels/42" {
-		t.Fatalf("calls: %v", c)
-	}
-	want := `{"project":"backend","branch":"main","minBuildNumber":16,"maxBuildNumber":18}`
-	if !jsonEqual(t, c[0].body, want) {
-		t.Errorf("searched %s, want %s", c[0].body, want)
-	}
-}
-
-func TestLabelWithoutAMatchingBuildExitsWithOne(t *testing.T) {
+func TestMergeDataWithoutAMatchingBuildExitsWithOne(t *testing.T) {
 	for name, answer := range map[string]string{
 		"no builds":       `{"data":[],"hasNext":false}`,
 		"another number":  `{"data":[{"id":9,"project":"backend","branch":"main","buildNumber":18}]}`,
@@ -362,8 +289,8 @@ func TestLabelWithoutAMatchingBuildExitsWithOne(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			srv, calls := route(t, func(call) (int, string) { return 200, answer })
 
-			code, stdout, stderr := bruh(t, "build", "label", "--url", srv.URL, "--project", "backend", "--branch", "main",
-				"--build-number", "17", "--label", "qa=passed")
+			code, stdout, stderr := bruh(t, "build", "merge-data", "--url", srv.URL, "--project", "backend", "--branch", "main",
+				"--build-number", "17", "--data", "qa=passed")
 
 			want := "bruh: no build 17 of project \"backend\", branch \"main\"\n"
 			if code != ExitRefused || stdout != "" || stderr != want || len(calls()) != 1 {
@@ -373,13 +300,23 @@ func TestLabelWithoutAMatchingBuildExitsWithOne(t *testing.T) {
 	}
 }
 
-func TestLabelFromAFile(t *testing.T) {
+func TestMergeDataPrintsTheBuildWithJSONOutput(t *testing.T) {
+	srv, _ := route(t, func(call) (int, string) { return 200, mergedBuild })
+
+	code, stdout, stderr := bruh(t, "build", "merge-data", "-o", "json", "--url", srv.URL, "--id", "42", "--data", "qa=passed")
+
+	if code != 0 || stderr != "" || !strings.HasPrefix(stdout, "{\n  \"id\": 42,") || !strings.Contains(stdout, `"qa": "passed"`) {
+		t.Errorf("got code %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+}
+
+func TestMergeDataFromAFile(t *testing.T) {
 	srv, calls := route(t, func(call) (int, string) { return 200, registered })
-	labels := writeFile(t, `{"qa":"passed","docker-image":"backend:42"}`)
+	data := writeFile(t, `{"qa":"passed","tests":{"passed":120},"ok":true}`)
 
-	code, stdout, _ := bruh(t, "build", "label", "--url", srv.URL, "--id", "42", "--file", labels)
+	code, stdout, _ := bruh(t, "build", "merge-data", "--url", srv.URL, "--id", "42", "--data-file", data)
 
-	if c := calls(); code != 0 || stdout != "42\n" || len(c) != 1 || !jsonEqual(t, c[0].body, `{"qa":"passed","docker-image":"backend:42"}`) {
+	if c := calls(); code != 0 || stdout != "42\n" || len(c) != 1 || !jsonEqual(t, c[0].body, `{"qa":"passed","tests":{"passed":120},"ok":true}`) {
 		t.Errorf("got code %d, stdout %q, calls %v", code, stdout, c)
 	}
 }
@@ -403,9 +340,9 @@ func TestSearchTurnsTheFlagsIntoTheAPIsCriteria(t *testing.T) {
 	srv, calls := route(t, func(call) (int, string) { return 200, `{"data":[],"hasNext":false}` })
 
 	code, _, stderr := bruh(t, "build", "search", "--url", srv.URL, "--project", "backend", "--branch", "main",
-		"--label", "qa=passed", "--label", "env=x=y", "--from", "10", "--to", "20", "--sort", "id", "--order", "ASC", "--limit", "3")
+		"--data", "qa=passed", "--data", "env=x=y", "--from", "10", "--to", "20", "--sort", "id", "--order", "ASC", "--limit", "3")
 
-	want := `{"project":"backend","branch":"main","labels":{"qa":"passed","env":"x=y"},` +
+	want := `{"project":"backend","branch":"main","data":{"qa":"passed","env":"x=y"},` +
 		`"minBuildNumber":9,"maxBuildNumber":21,"sortAttribute":"id","sortDirection":"ASC","pageSize":3}`
 	if c := calls(); code != 0 || len(c) != 1 || !jsonEqual(t, c[0].body, want) {
 		t.Errorf("got code %d, stderr %q, calls %v, want body %s", code, stderr, c, want)
@@ -544,7 +481,7 @@ func TestSearchLimitFetchesOnePage(t *testing.T) {
 		return 200, `{"data":[{"id":2,"project":"p","branch":"b","buildNumber":2}],"hasNext":true}`
 	})
 
-	code, stdout, _ := bruh(t, "build", "search", "--url", srv.URL, "--limit", "1", "--label", "qa=passed")
+	code, stdout, _ := bruh(t, "build", "search", "--url", srv.URL, "--limit", "1", "--data", "qa=passed")
 
 	if c := calls(); code != 0 || stdout != "p\tb\t2\t2\n" || len(c) != 1 || sentJSON(t, c[0])["pageSize"] != float64(1) {
 		t.Errorf("got code %d, stdout %q, calls %v", code, stdout, c)
@@ -552,7 +489,7 @@ func TestSearchLimitFetchesOnePage(t *testing.T) {
 }
 
 func TestSearchFromAFileSendsItAsItIs(t *testing.T) {
-	content := `{"project":"backend","labels":{"qa":"passed"},"page":2,"pageSize":5,"sortDirection":"ASC"}`
+	content := `{"project":"backend","data":{"qa":"passed","tests":{"passed":120}},"page":2,"pageSize":5,"sortDirection":"ASC"}`
 	srv, calls := route(t, func(call) (int, string) { return 200, twoBuilds })
 
 	code, stdout, _ := bruh(t, "build", "search", "--url", srv.URL, "--file", writeFile(t, content))
@@ -583,9 +520,9 @@ func TestSearchOfAnAnswerThatIsNoPageIsRefused(t *testing.T) {
 
 func TestBuildHelpDocumentsTheCommands(t *testing.T) {
 	wants := map[string][]string{
-		"register": {"--build-number", "--label", "--file", "Example"},
-		"label":    {"--id", "--project", "--build-number", "--label", "--file", "Example"},
-		"search":   {"ANY", "--from", "--to", "--sort", "--order", "--limit", "--all", "--file", "Example"},
+		"register":   {"--build-number", "--data", "--data-json", "--data-file", "--file", "Example"},
+		"merge-data": {"--id", "--project", "--build-number", "--data", "--data-json", "--data-file", "Example"},
+		"search":     {"--data", "--data-json", "--data-file", "any depth", "--from", "--to", "--sort", "--order", "--limit", "--all", "--file", "Example"},
 	}
 	for command, flags := range wants {
 		code, stdout, _ := bruh(t, "build", command, "--help")

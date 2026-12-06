@@ -17,6 +17,7 @@ import (
 
 // Defines values for IExceptionInfoKey.
 const (
+	IExceptionInfoKeyConflict       IExceptionInfoKey = "conflict"
 	IExceptionInfoKeyInvalidRequest IExceptionInfoKey = "invalid-request"
 	IExceptionInfoKeyNotFound       IExceptionInfoKey = "not-found"
 	IExceptionInfoKeyUnauthorized   IExceptionInfoKey = "unauthorized"
@@ -25,119 +26,13 @@ const (
 // Valid indicates whether the value is a known member of the IExceptionInfoKey enum.
 func (e IExceptionInfoKey) Valid() bool {
 	switch e {
+	case IExceptionInfoKeyConflict:
+		return true
 	case IExceptionInfoKeyInvalidRequest:
 		return true
 	case IExceptionInfoKeyNotFound:
 		return true
 	case IExceptionInfoKeyUnauthorized:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for LabelStyle.
-const (
-	ERROR   LabelStyle = "ERROR"
-	INFO    LabelStyle = "INFO"
-	SUCCESS LabelStyle = "SUCCESS"
-	WARNING LabelStyle = "WARNING"
-)
-
-// Valid indicates whether the value is a known member of the LabelStyle enum.
-func (e LabelStyle) Valid() bool {
-	switch e {
-	case ERROR:
-		return true
-	case INFO:
-		return true
-	case SUCCESS:
-		return true
-	case WARNING:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for LabelTarget.
-const (
-	BUILD      LabelTarget = "BUILD"
-	DEPLOYMENT LabelTarget = "DEPLOYMENT"
-)
-
-// Valid indicates whether the value is a known member of the LabelTarget enum.
-func (e LabelTarget) Valid() bool {
-	switch e {
-	case BUILD:
-		return true
-	case DEPLOYMENT:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for LabelType.
-const (
-	BOOLEAN LabelType = "BOOLEAN"
-	ENUM    LabelType = "ENUM"
-	INTEGER LabelType = "INTEGER"
-	REGEX   LabelType = "REGEX"
-	STRING  LabelType = "STRING"
-	URL     LabelType = "URL"
-)
-
-// Valid indicates whether the value is a known member of the LabelType enum.
-func (e LabelType) Valid() bool {
-	switch e {
-	case BOOLEAN:
-		return true
-	case ENUM:
-		return true
-	case INTEGER:
-		return true
-	case REGEX:
-		return true
-	case STRING:
-		return true
-	case URL:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for LabelValidation.
-const (
-	OFF    LabelValidation = "OFF"
-	STRICT LabelValidation = "STRICT"
-)
-
-// Valid indicates whether the value is a known member of the LabelValidation enum.
-func (e LabelValidation) Valid() bool {
-	switch e {
-	case OFF:
-		return true
-	case STRICT:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for LabelViolationReason.
-const (
-	INVALIDVALUE LabelViolationReason = "INVALID_VALUE"
-	WRONGTARGET  LabelViolationReason = "WRONG_TARGET"
-)
-
-// Valid indicates whether the value is a known member of the LabelViolationReason enum.
-func (e LabelViolationReason) Valid() bool {
-	switch e {
-	case INVALIDVALUE:
-		return true
-	case WRONGTARGET:
 		return true
 	default:
 		return false
@@ -210,13 +105,15 @@ type IBuild struct {
 	// Example: 17
 	BuildNumber int64 `json:"buildNumber"`
 
+	// Data Free-form JSON data of the build, e.g. the git commit, the Docker image or the test results. Always present, `{}` when empty. At most 64 KiB of serialized JSON.
+	//
+	// Example: {"git":{"branch":"main","sha":"3f2c1ab"},"qa":"passed","tests":{"failed":0,"passed":120}}
+	Data *map[string]any `json:"data,omitempty"`
+
 	// Id Build id, assigned by Build Bruh. Ignored when registering a build; used to reference builds in deployments.
 	//
 	// Example: 42
 	Id *int64 `json:"id,omitempty"`
-
-	// Labels Free-form key/value labels, e.g. git-sha or docker-image
-	Labels *[]IBuildLabel `json:"labels,omitempty"`
 
 	// Project Project name
 	//
@@ -241,33 +138,10 @@ type IBuildBruhStats struct {
 	// Example: 0
 	NumberOfDeploys *int64 `json:"numberOfDeploys,omitempty"`
 
-	// NumberOfLabels Number of build labels
-	//
-	// Example: 910
-	NumberOfLabels *int64 `json:"numberOfLabels,omitempty"`
-
 	// NumberOfProjects Number of projects
 	//
 	// Example: 4
 	NumberOfProjects *int64 `json:"numberOfProjects,omitempty"`
-}
-
-// IBuildLabel A key/value label on a build.
-type IBuildLabel struct {
-	// Id Label id, assigned by Build Bruh
-	//
-	// Example: 7
-	Id *int64 `json:"id,omitempty"`
-
-	// Key Label key
-	//
-	// Example: git-sha
-	Key *string `json:"key,omitempty"`
-
-	// Value Label value
-	//
-	// Example: 3f2c1ab
-	Value *string `json:"value,omitempty"`
 }
 
 // IBuildNumber The build number counter of a project/branch.
@@ -295,10 +169,10 @@ type IBuildSearch struct {
 	// Example: main
 	Branch *string `json:"branch,omitempty"`
 
-	// Labels Builds carrying any of these key/value labels
+	// Data Only builds whose `data` contains all of this, at any depth, with exact values (case-sensitive strings, types count; an array matches when the build's array contains its elements). Missing, `null` or `{}` filters nothing
 	//
 	// Example: {"qa":"passed"}
-	Labels *map[string]string `json:"labels,omitempty"`
+	Data *map[string]any `json:"data,omitempty"`
 
 	// MaxBuildNumber Only build numbers less than this (exclusive)
 	//
@@ -392,7 +266,7 @@ type IBuildSetTemplate struct {
 	Name *string `json:"name,omitempty"`
 }
 
-// IBuildTemplate A rule selecting one build of a project: a pinned build number, or else the latest build of the branch carrying all given labels.
+// IBuildTemplate A rule selecting one build of a project: a pinned build number, or else the latest build of the branch whose `data` contains all of the given `data`, at any depth.
 type IBuildTemplate struct {
 	// Branch Branch name
 	//
@@ -404,13 +278,13 @@ type IBuildTemplate struct {
 	// Example: 17
 	BuildNumber *int64 `json:"buildNumber,omitempty"`
 
-	// Id Template id, assigned by Build Bruh
-	Id *int64 `json:"id,omitempty"`
-
-	// Labels Labels the selected build must carry
+	// Data The selected build's `data` must contain all of this, at any depth, with exact values (case-sensitive strings, types count; an array matches when the build's array contains its elements). At most 64 KiB of serialized JSON.
 	//
 	// Example: {"qa":"passed"}
-	Labels *map[string]string `json:"labels,omitempty"`
+	Data *map[string]any `json:"data,omitempty"`
+
+	// Id Template id, assigned by Build Bruh
+	Id *int64 `json:"id,omitempty"`
 
 	// Project Project name
 	//
@@ -423,6 +297,11 @@ type IDeployment struct {
 	// Builds Deployed builds. When recording a deployment only their `id` is used.
 	Builds *[]IBuild `json:"builds,omitempty"`
 
+	// Data Free-form JSON data of the deployment, e.g. who triggered it. Always present, `{}` when empty. At most 64 KiB of serialized JSON.
+	//
+	// Example: {"git":{"branch":"main","sha":"3f2c1ab"},"qa":"passed","tests":{"failed":0,"passed":120}}
+	Data *map[string]any `json:"data,omitempty"`
+
 	// DeployedAt When the deployment was recorded (UTC), set by Build Bruh
 	DeployedAt *time.Time `json:"deployedAt,omitempty"`
 
@@ -431,35 +310,19 @@ type IDeployment struct {
 	// Example: 5
 	Id *int64 `json:"id,omitempty"`
 
-	// Labels Labels of the deployment itself
-	Labels *[]IDeploymentLabel `json:"labels,omitempty"`
-
 	// ServerName Name of the server deployed to; unknown servers are created
 	//
 	// Example: staging-01
 	ServerName *string `json:"serverName,omitempty"`
 }
 
-// IDeploymentLabel A key/value label on a deployment.
-type IDeploymentLabel struct {
-	// Id Label id, assigned by Build Bruh
-	//
-	// Example: 3
-	Id *int64 `json:"id,omitempty"`
-
-	// Key Label key
-	//
-	// Example: triggered-by
-	Key *string `json:"key,omitempty"`
-
-	// Value Label value
-	//
-	// Example: release-pipeline
-	Value *string `json:"value,omitempty"`
-}
-
 // IDeploymentSearch Deployment search criteria. All fields are optional.
 type IDeploymentSearch struct {
+	// Data Only deployments whose own `data` contains all of this, at any depth, with exact values (case-sensitive strings, types count; an array matches when the deployment's array contains its elements). Missing, `null` or `{}` filters nothing
+	//
+	// Example: {"triggered-by":"release-pipeline"}
+	Data *map[string]any `json:"data,omitempty"`
+
 	// Page Zero-based page
 	//
 	// Example: 0
@@ -538,89 +401,6 @@ type IExceptionInfo struct {
 // Example: not-found
 type IExceptionInfoKey string
 
-// ILabelDefinition The definition of a label key: which entities it is meant for, what values it takes and how the UI shows it. Values are compared leniently: ignoring case, and for `BOOLEAN`, `INTEGER` and `URL` ignoring surrounding whitespace.
-type ILabelDefinition struct {
-	// AllowedValues For `ENUM` only, and required there: the allowed values, in display order. Unique, ignoring case.
-	//
-	// Example: ["passed","pending","failed"]
-	AllowedValues *[]string `json:"allowedValues,omitempty"`
-
-	// AppliesTo Entities the label is meant for. Empty means both; duplicates are ignored.
-	//
-	// Example: ["BUILD"]
-	AppliesTo *[]LabelTarget `json:"appliesTo,omitempty"`
-
-	// Description Optional free text
-	//
-	// Example: Outcome of the QA test suite
-	Description *string `json:"description,omitempty"`
-
-	// DisplayName Optional display name for the UI
-	//
-	// Example: QA result
-	DisplayName *string `json:"displayName,omitempty"`
-
-	// Key The label key this definition describes. Unique, ignoring case.
-	//
-	// Example: qa
-	Key *string `json:"key,omitempty"`
-
-	// Pattern For `REGEX` only, and required there: a Java regular expression a value must match completely.
-	//
-	// Example: [0-9a-f]{7,40}
-	Pattern *string `json:"pattern,omitempty"`
-
-	// Style Semantic display style of a label; the UI maps it to its theme. No style means neutral. Accepted in any case on input.
-	Style *LabelStyle `json:"style,omitempty"`
-
-	// Type Type of a label's values. `STRING` takes anything, `BOOLEAN` `true`/`false`, `INTEGER` a whole number, `URL` an absolute http(s) URL, `ENUM` one of `allowedValues`, `REGEX` a value matching `pattern`. Accepted in any case on input.
-	Type *LabelType `json:"type,omitempty"`
-
-	// ValueStyles Optional style per value, overriding `style`. Each value must be allowed by the definition; values are unique, ignoring case.
-	//
-	// Example: {"failed":"ERROR","passed":"SUCCESS","pending":"WARNING"}
-	ValueStyles *map[string]LabelStyle `json:"valueStyles,omitempty"`
-}
-
-// ILabelDefinitionChange Result of saving a label definition.
-type ILabelDefinitionChange struct {
-	// Definition The definition of a label key: which entities it is meant for, what values it takes and how the UI shows it. Values are compared leniently: ignoring case, and for `BOOLEAN`, `INTEGER` and `URL` ignoring surrounding whitespace.
-	Definition *ILabelDefinition `json:"definition,omitempty"`
-
-	// Violations Stored labels with this key that do not fit the (new) definition
-	Violations *[]ILabelViolation `json:"violations,omitempty"`
-}
-
-// ILabelSettings Instance-wide label settings.
-type ILabelSettings struct {
-	// LabelValidation `OFF`: label definitions are only used for display and the conformance report. `STRICT`: a label whose key has a definition is rejected (400) when its value does not fit or the definition does not apply to the entity. Labels without a definition are always accepted. Accepted in any case on input.
-	LabelValidation *LabelValidation `json:"labelValidation,omitempty"`
-}
-
-// ILabelViolation Stored labels that do not fit their label definition: one entry per key and value for `INVALID_VALUE`, one per key for `WRONG_TARGET`.
-type ILabelViolation struct {
-	// Count Number of builds or deployments carrying this label
-	//
-	// Example: 3
-	Count *int64 `json:"count,omitempty"`
-
-	// Key Label key
-	//
-	// Example: qa
-	Key *string `json:"key,omitempty"`
-
-	// Reason Why a label does not fit: `INVALID_VALUE` (the value is not allowed by the definition) or `WRONG_TARGET` (the label sits on an entity its definition does not apply to).
-	Reason *LabelViolationReason `json:"reason,omitempty"`
-
-	// Target An entity that carries labels. Accepted in any case on input.
-	Target *LabelTarget `json:"target,omitempty"`
-
-	// Value The offending value; empty for `WRONG_TARGET`
-	//
-	// Example: pass
-	Value *string `json:"value,omitempty"`
-}
-
 // IProject A project and its branches.
 type IProject struct {
 	// Active Inactive projects are left out of the search data
@@ -644,12 +424,6 @@ type IProject struct {
 
 // ISearchData Values for building search forms.
 type ISearchData struct {
-	// LabelDefinitions All label definitions, ordered by key, for builds and deployments alike (see `appliesTo`). Keys may have a definition without being used yet, and used keys need not have one.
-	LabelDefinitions *[]ILabelDefinition `json:"labelDefinitions,omitempty"`
-
-	// LabelKeys Every label key used on any build
-	LabelKeys *[]string `json:"labelKeys,omitempty"`
-
 	// ProjectBranches Branch names per active project
 	ProjectBranches *map[string][]string `json:"projectBranches,omitempty"`
 
@@ -680,21 +454,6 @@ type IServer struct {
 	NickName *string `json:"nickName,omitempty"`
 }
 
-// LabelStyle Semantic display style of a label; the UI maps it to its theme. No style means neutral. Accepted in any case on input.
-type LabelStyle string
-
-// LabelTarget An entity that carries labels. Accepted in any case on input.
-type LabelTarget string
-
-// LabelType Type of a label's values. `STRING` takes anything, `BOOLEAN` `true`/`false`, `INTEGER` a whole number, `URL` an absolute http(s) URL, `ENUM` one of `allowedValues`, `REGEX` a value matching `pattern`. Accepted in any case on input.
-type LabelType string
-
-// LabelValidation `OFF`: label definitions are only used for display and the conformance report. `STRICT`: a label whose key has a definition is rejected (400) when its value does not fit or the definition does not apply to the entity. Labels without a definition are always accepted. Accepted in any case on input.
-type LabelValidation string
-
-// LabelViolationReason Why a label does not fit: `INVALID_VALUE` (the value is not allowed by the definition) or `WRONG_TARGET` (the label sits on an entity its definition does not apply to).
-type LabelViolationReason string
-
 // SortDirection Sort direction. Accepted in any case on input (e.g. `desc`).
 type SortDirection string
 
@@ -710,14 +469,14 @@ type BuildId = int64
 // BuildSetName defines model for BuildSetName.
 type BuildSetName = string
 
-// LabelKey defines model for LabelKey.
-type LabelKey = string
-
 // ProjectId defines model for ProjectId.
 type ProjectId = int64
 
 // ProjectName defines model for ProjectName.
 type ProjectName = string
+
+// Conflict Error response body.
+type Conflict = IExceptionInfo
 
 // InvalidRequest Error response body.
 type InvalidRequest = IExceptionInfo
@@ -731,17 +490,11 @@ type Unauthorized = IExceptionInfo
 // ResolveBuildTemplatesJSONBody defines body for ResolveBuildTemplates for application/json ContentType.
 type ResolveBuildTemplatesJSONBody = []IBuildTemplate
 
-// AddBuildLabelsJSONBody defines body for AddBuildLabels for application/json ContentType.
-type AddBuildLabelsJSONBody map[string]string
+// MergeBuildDataJSONBody defines body for MergeBuildData for application/json ContentType.
+type MergeBuildDataJSONBody map[string]any
 
-// AddLabelsToDeployedBuildsJSONBody defines body for AddLabelsToDeployedBuilds for application/json ContentType.
-type AddLabelsToDeployedBuildsJSONBody = []IBuildLabel
-
-// SaveLabelDefinitionParams defines parameters for SaveLabelDefinition.
-type SaveLabelDefinitionParams struct {
-	// DryRun Only validate and report; do not save
-	DryRun *bool `form:"dryRun,omitempty" json:"dryRun,omitempty"`
-}
+// MergeDataToDeployedBuildsJSONBody defines body for MergeDataToDeployedBuilds for application/json ContentType.
+type MergeDataToDeployedBuildsJSONBody map[string]any
 
 // NextBuildNumberJSONRequestBody defines body for NextBuildNumber for application/json ContentType.
 type NextBuildNumberJSONRequestBody = IBranchedProject
@@ -755,11 +508,11 @@ type SaveBuildSetJSONRequestBody = IBuildSetTemplate
 // ResolveBuildTemplatesJSONRequestBody defines body for ResolveBuildTemplates for application/json ContentType.
 type ResolveBuildTemplatesJSONRequestBody = ResolveBuildTemplatesJSONBody
 
-// AddBuildLabelsJSONRequestBody defines body for AddBuildLabels for application/json ContentType.
-type AddBuildLabelsJSONRequestBody AddBuildLabelsJSONBody
-
 // CreateBuildJSONRequestBody defines body for CreateBuild for application/json ContentType.
 type CreateBuildJSONRequestBody = IBuild
+
+// MergeBuildDataJSONRequestBody defines body for MergeBuildData for application/json ContentType.
+type MergeBuildDataJSONRequestBody MergeBuildDataJSONBody
 
 // SearchBuildsJSONRequestBody defines body for SearchBuilds for application/json ContentType.
 type SearchBuildsJSONRequestBody = IBuildSearch
@@ -767,17 +520,11 @@ type SearchBuildsJSONRequestBody = IBuildSearch
 // CreateDeploymentJSONRequestBody defines body for CreateDeployment for application/json ContentType.
 type CreateDeploymentJSONRequestBody = IDeployment
 
-// AddLabelsToDeployedBuildsJSONRequestBody defines body for AddLabelsToDeployedBuilds for application/json ContentType.
-type AddLabelsToDeployedBuildsJSONRequestBody = AddLabelsToDeployedBuildsJSONBody
+// MergeDataToDeployedBuildsJSONRequestBody defines body for MergeDataToDeployedBuilds for application/json ContentType.
+type MergeDataToDeployedBuildsJSONRequestBody MergeDataToDeployedBuildsJSONBody
 
 // SearchDeploymentsJSONRequestBody defines body for SearchDeployments for application/json ContentType.
 type SearchDeploymentsJSONRequestBody = IDeploymentSearch
-
-// SaveLabelDefinitionJSONRequestBody defines body for SaveLabelDefinition for application/json ContentType.
-type SaveLabelDefinitionJSONRequestBody = ILabelDefinition
-
-// SaveLabelSettingsJSONRequestBody defines body for SaveLabelSettings for application/json ContentType.
-type SaveLabelSettingsJSONRequestBody = ILabelSettings
 
 // UpdateServerJSONRequestBody defines body for UpdateServer for application/json ContentType.
 type UpdateServerJSONRequestBody = IServer
@@ -906,7 +653,7 @@ type ClientInterface interface {
 
 	// SaveBuildSetWithBody Create or update a build-set template
 	//
-	// Without an `id` a new template is created; its name must be unique. With an `id` the existing template is updated and its build templates are replaced by the ones sent. When label validation is `STRICT`, fails if a template's label does not fit its label definition (a build could never carry it).
+	// Without an `id` a new template is created; its name must be unique. With an `id` the existing template is updated and its build templates are replaced by the ones sent. The `data` of one build template may take at most 64 KiB of JSON; more is refused with `400`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -915,7 +662,7 @@ type ClientInterface interface {
 
 	// SaveBuildSet Create or update a build-set template
 	//
-	// Without an `id` a new template is created; its name must be unique. With an `id` the existing template is updated and its build templates are replaced by the ones sent. When label validation is `STRICT`, fails if a template's label does not fit its label definition (a build could never carry it).
+	// Without an `id` a new template is created; its name must be unique. With an `id` the existing template is updated and its build templates are replaced by the ones sent. The `data` of one build template may take at most 64 KiB of JSON; more is refused with `400`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -929,7 +676,7 @@ type ClientInterface interface {
 
 	// ResolveBuildSet Resolve a build-set template
 	//
-	// Returns, per project, the build each template of the build set selects: the pinned build number if set, else the latest build matching branch and labels. Templates that match no build are left out.
+	// Returns, per project, the build each template of the build set selects: the pinned build number if set, else the latest build matching branch and `data`. Templates that match no build are left out.
 	//
 	// Corresponds with GET /api/v1/build-sets/of/{name} (the `ResolveBuildSet` operationId).
 	ResolveBuildSet(ctx context.Context, name BuildSetName, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -964,27 +711,9 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/build-sets/{name} (the `GetBuildSet` operationId).
 	GetBuildSet(ctx context.Context, name BuildSetName, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// AddBuildLabelsWithBody Add labels to a build
-	//
-	// Attaches additional key/value labels to an existing build, e.g. once it has passed further testing. When label validation is `STRICT`, fails if a label does not fit its label definition.
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /api/v1/builds/add-labels/{buildId} (the `AddBuildLabels` operationId).
-	AddBuildLabelsWithBody(ctx context.Context, buildId BuildId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// AddBuildLabels Add labels to a build
-	//
-	// Attaches additional key/value labels to an existing build, e.g. once it has passed further testing. When label validation is `STRICT`, fails if a label does not fit its label definition.
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /api/v1/builds/add-labels/{buildId} (the `AddBuildLabels` operationId).
-	AddBuildLabels(ctx context.Context, buildId BuildId, body AddBuildLabelsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
 	// CreateBuildWithBody Register a build
 	//
-	// Records a finished build. Project and branch are created on the fly the first time a build for them arrives. The id in the request is ignored. Fails if a build with the same project, branch and build number already exists. When label validation is `STRICT`, fails if a label does not fit its label definition.
+	// Records a finished build. Project and branch are created on the fly the first time a build for them arrives. The id in the request is ignored. Fails if a build with the same project, branch and build number already exists. `data` is optional and may take at most 64 KiB of JSON; more is refused with `400`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -993,16 +722,34 @@ type ClientInterface interface {
 
 	// CreateBuild Register a build
 	//
-	// Records a finished build. Project and branch are created on the fly the first time a build for them arrives. The id in the request is ignored. Fails if a build with the same project, branch and build number already exists. When label validation is `STRICT`, fails if a label does not fit its label definition.
+	// Records a finished build. Project and branch are created on the fly the first time a build for them arrives. The id in the request is ignored. Fails if a build with the same project, branch and build number already exists. `data` is optional and may take at most 64 KiB of JSON; more is refused with `400`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /api/v1/builds/create (the `CreateBuild` operationId).
 	CreateBuild(ctx context.Context, body CreateBuildJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// MergeBuildDataWithBody Merge data into a build
+	//
+	// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The merged `data` may take at most 64 KiB of JSON; more is refused with `400` and nothing changes. Returns the build. A merge that loses to a concurrent change of the same build is refused with `409` and stores nothing.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/builds/merge-data/{buildId} (the `MergeBuildData` operationId).
+	MergeBuildDataWithBody(ctx context.Context, buildId BuildId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MergeBuildData Merge data into a build
+	//
+	// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The merged `data` may take at most 64 KiB of JSON; more is refused with `400` and nothing changes. Returns the build. A merge that loses to a concurrent change of the same build is refused with `409` and stores nothing.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/builds/merge-data/{buildId} (the `MergeBuildData` operationId).
+	MergeBuildData(ctx context.Context, buildId BuildId, body MergeBuildDataJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// SearchBuildsWithBody Search builds
 	//
-	// Pages through builds matching all given criteria; every criterion is optional, so `{}` returns the latest builds. `minBuildNumber`/`maxBuildNumber` are exclusive bounds. When `labels` are given, a build matches if it carries any of them (key and value must both match). Defaults: page 0, 10 per page, sorted by `buildNumber` descending.
+	// Pages through builds matching all given criteria; every criterion is optional, so `{}` returns the latest builds. `minBuildNumber`/`maxBuildNumber` are exclusive bounds. When `data` is given, a build matches if its `data` contains all of it, at any depth. Defaults: page 0, 10 per page, sorted by `buildNumber` descending.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -1011,7 +758,7 @@ type ClientInterface interface {
 
 	// SearchBuilds Search builds
 	//
-	// Pages through builds matching all given criteria; every criterion is optional, so `{}` returns the latest builds. `minBuildNumber`/`maxBuildNumber` are exclusive bounds. When `labels` are given, a build matches if it carries any of them (key and value must both match). Defaults: page 0, 10 per page, sorted by `buildNumber` descending.
+	// Pages through builds matching all given criteria; every criterion is optional, so `{}` returns the latest builds. `minBuildNumber`/`maxBuildNumber` are exclusive bounds. When `data` is given, a build matches if its `data` contains all of it, at any depth. Defaults: page 0, 10 per page, sorted by `buildNumber` descending.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -1020,14 +767,14 @@ type ClientInterface interface {
 
 	// GetBuild Get a build
 	//
-	// Returns a single build, including its labels.
+	// Returns a single build, including its `data`.
 	//
 	// Corresponds with GET /api/v1/builds/{buildId} (the `GetBuild` operationId).
 	GetBuild(ctx context.Context, buildId BuildId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateDeploymentWithBody Record a deployment
 	//
-	// Records that the given builds (referenced by `id`; other build fields are ignored) were deployed to `serverName` now. The server is created if it is not known yet. Build ids that do not exist are skipped. When label validation is `STRICT`, fails if a label does not fit its label definition.
+	// Records that the given builds (referenced by `id`; other build fields are ignored) were deployed to `serverName` now. The server is created if it is not known yet. Build ids that do not exist are skipped. `data` is optional and may take at most 64 KiB of JSON; more is refused with `400`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -1036,34 +783,34 @@ type ClientInterface interface {
 
 	// CreateDeployment Record a deployment
 	//
-	// Records that the given builds (referenced by `id`; other build fields are ignored) were deployed to `serverName` now. The server is created if it is not known yet. Build ids that do not exist are skipped. When label validation is `STRICT`, fails if a label does not fit its label definition.
+	// Records that the given builds (referenced by `id`; other build fields are ignored) were deployed to `serverName` now. The server is created if it is not known yet. Build ids that do not exist are skipped. `data` is optional and may take at most 64 KiB of JSON; more is refused with `400`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /api/v1/deployments (the `CreateDeployment` operationId).
 	CreateDeployment(ctx context.Context, body CreateDeploymentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// AddLabelsToDeployedBuildsWithBody Label all builds of a deployment
+	// MergeDataToDeployedBuildsWithBody Merge data into all builds of a deployment
 	//
-	// Adds the labels to every build of the deployment, e.g. `qa=passed` after tests ran against it. When label validation is `STRICT`, fails if a label does not fit its label definition.
+	// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The deployment's own `data` is unchanged. If the merged `data` of any build would take more than 64 KiB of JSON, the answer is `400` and no build changes. A merge that loses to a concurrent change of one of the builds is refused with `409` and stores nothing. Returns the deployment with its merged builds.
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /api/v1/deployments/add-labels-to-builds/{deploymentId} (the `AddLabelsToDeployedBuilds` operationId).
-	AddLabelsToDeployedBuildsWithBody(ctx context.Context, deploymentId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /api/v1/deployments/merge-data-to-builds/{deploymentId} (the `MergeDataToDeployedBuilds` operationId).
+	MergeDataToDeployedBuildsWithBody(ctx context.Context, deploymentId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// AddLabelsToDeployedBuilds Label all builds of a deployment
+	// MergeDataToDeployedBuilds Merge data into all builds of a deployment
 	//
-	// Adds the labels to every build of the deployment, e.g. `qa=passed` after tests ran against it. When label validation is `STRICT`, fails if a label does not fit its label definition.
+	// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The deployment's own `data` is unchanged. If the merged `data` of any build would take more than 64 KiB of JSON, the answer is `400` and no build changes. A merge that loses to a concurrent change of one of the builds is refused with `409` and stores nothing. Returns the deployment with its merged builds.
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /api/v1/deployments/add-labels-to-builds/{deploymentId} (the `AddLabelsToDeployedBuilds` operationId).
-	AddLabelsToDeployedBuilds(ctx context.Context, deploymentId int64, body AddLabelsToDeployedBuildsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /api/v1/deployments/merge-data-to-builds/{deploymentId} (the `MergeDataToDeployedBuilds` operationId).
+	MergeDataToDeployedBuilds(ctx context.Context, deploymentId int64, body MergeDataToDeployedBuildsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SearchDeploymentsWithBody Search deployments
 	//
-	// Pages through deployments, optionally of one server. Defaults: page 0, 10 per page, newest first.
+	// Pages through deployments, optionally of one server and of those whose own `data` contains the given `data`: contains, at any depth, exact values (case-sensitive strings, types count; an array matches when the deployment's array contains its elements). Defaults: page 0, 10 per page, newest first.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -1072,7 +819,7 @@ type ClientInterface interface {
 
 	// SearchDeployments Search deployments
 	//
-	// Pages through deployments, optionally of one server. Defaults: page 0, 10 per page, newest first.
+	// Pages through deployments, optionally of one server and of those whose own `data` contains the given `data`: contains, at any depth, exact values (case-sensitive strings, types count; an array matches when the deployment's array contains its elements). Defaults: page 0, 10 per page, newest first.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -1085,75 +832,6 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /api/v1/deployments/{serverName} (the `CurrentDeployment` operationId).
 	CurrentDeployment(ctx context.Context, serverName string, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// ListLabelDefinitions List label definitions
-	//
-	// All label definitions, ordered by key.
-	//
-	// Corresponds with GET /api/v1/label-definitions (the `ListLabelDefinitions` operationId).
-	ListLabelDefinitions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// DeleteLabelDefinition Delete a label definition
-	//
-	// Removes the definition only; labels with that key stay as they are. Does nothing if no definition exists for the key.
-	//
-	// Corresponds with DELETE /api/v1/label-definitions/{key} (the `DeleteLabelDefinition` operationId).
-	DeleteLabelDefinition(ctx context.Context, key LabelKey, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// GetLabelDefinition Get a label definition
-	//
-	// Keys are compared ignoring case.
-	//
-	// Corresponds with GET /api/v1/label-definitions/{key} (the `GetLabelDefinition` operationId).
-	GetLabelDefinition(ctx context.Context, key LabelKey, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// SaveLabelDefinitionWithBody Create or replace a label definition
-	//
-	// Creates the definition of the label key, or replaces it if one exists (keys are compared ignoring case). The key is taken from the path; a `key` in the body is ignored. Fails if the definition is inconsistent, e.g. an `ENUM` without `allowedValues`, an invalid `pattern`, or a `valueStyles` entry for a value the definition does not allow. Existing labels are never changed; the response lists the stored labels that do not fit the new definition. With `dryRun` nothing is saved, so the effect of a change can be checked first.
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with PUT /api/v1/label-definitions/{key} (the `SaveLabelDefinition` operationId).
-	SaveLabelDefinitionWithBody(ctx context.Context, key LabelKey, params *SaveLabelDefinitionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// SaveLabelDefinition Create or replace a label definition
-	//
-	// Creates the definition of the label key, or replaces it if one exists (keys are compared ignoring case). The key is taken from the path; a `key` in the body is ignored. Fails if the definition is inconsistent, e.g. an `ENUM` without `allowedValues`, an invalid `pattern`, or a `valueStyles` entry for a value the definition does not allow. Existing labels are never changed; the response lists the stored labels that do not fit the new definition. With `dryRun` nothing is saved, so the effect of a change can be checked first.
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with PUT /api/v1/label-definitions/{key} (the `SaveLabelDefinition` operationId).
-	SaveLabelDefinition(ctx context.Context, key LabelKey, params *SaveLabelDefinitionParams, body SaveLabelDefinitionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// GetLabelSettings Get the label settings
-	//
-	// Corresponds with GET /api/v1/label-settings (the `GetLabelSettings` operationId).
-	GetLabelSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// SaveLabelSettingsWithBody Change the label settings
-	//
-	// Switching to `STRICT` does not touch stored labels; check `label-violations` first.
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with PUT /api/v1/label-settings (the `SaveLabelSettings` operationId).
-	SaveLabelSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// SaveLabelSettings Change the label settings
-	//
-	// Switching to `STRICT` does not touch stored labels; check `label-violations` first.
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with PUT /api/v1/label-settings (the `SaveLabelSettings` operationId).
-	SaveLabelSettings(ctx context.Context, body SaveLabelSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// ListLabelViolations Stored labels that do not fit their definition
-	//
-	// Conformance report over all label definitions: every stored build and deployment label whose key has a definition but whose value does not fit it, or that sits on an entity the definition is not meant for. Values that differ only in case are counted together. Labels without a definition are never listed. Use it before switching label validation to `STRICT`.
-	//
-	// Corresponds with GET /api/v1/label-violations (the `ListLabelViolations` operationId).
-	ListLabelViolations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListProjects List projects
 	//
@@ -1182,9 +860,9 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/projects/inactive/{projectId} (the `DeactivateProject` operationId).
 	DeactivateProject(ctx context.Context, projectId ProjectId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetSearchData Known projects, branches, label keys and label definitions
+	// GetSearchData Known projects and branches
 	//
-	// Active projects with their branch names, every label key used on any build, and all label definitions, e.g. to offer typed label filters.
+	// Active projects with their branch names, e.g. to offer them as filters.
 	//
 	// Corresponds with GET /api/v1/search-data (the `GetSearchData` operationId).
 	GetSearchData(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1212,7 +890,7 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/servers (the `UpdateServer` operationId).
 	UpdateServer(ctx context.Context, body UpdateServerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetStats Counts of projects, branches, builds and labels
+	// GetStats Counts of projects, branches and builds
 	//
 	// Corresponds with GET /api/v1/stats (the `GetStats` operationId).
 	GetStats(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1328,7 +1006,7 @@ func (c *Client) ListBuildSets(ctx context.Context, reqEditors ...RequestEditorF
 
 // SaveBuildSetWithBody Create or update a build-set template
 //
-// Without an `id` a new template is created; its name must be unique. With an `id` the existing template is updated and its build templates are replaced by the ones sent. When label validation is `STRICT`, fails if a template's label does not fit its label definition (a build could never carry it).
+// Without an `id` a new template is created; its name must be unique. With an `id` the existing template is updated and its build templates are replaced by the ones sent. The `data` of one build template may take at most 64 KiB of JSON; more is refused with `400`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1347,7 +1025,7 @@ func (c *Client) SaveBuildSetWithBody(ctx context.Context, contentType string, b
 
 // SaveBuildSet Create or update a build-set template
 //
-// Without an `id` a new template is created; its name must be unique. With an `id` the existing template is updated and its build templates are replaced by the ones sent. When label validation is `STRICT`, fails if a template's label does not fit its label definition (a build could never carry it).
+// Without an `id` a new template is created; its name must be unique. With an `id` the existing template is updated and its build templates are replaced by the ones sent. The `data` of one build template may take at most 64 KiB of JSON; more is refused with `400`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1381,7 +1059,7 @@ func (c *Client) ListBuildSetNames(ctx context.Context, reqEditors ...RequestEdi
 
 // ResolveBuildSet Resolve a build-set template
 //
-// Returns, per project, the build each template of the build set selects: the pinned build number if set, else the latest build matching branch and labels. Templates that match no build are left out.
+// Returns, per project, the build each template of the build set selects: the pinned build number if set, else the latest build matching branch and `data`. Templates that match no build are left out.
 //
 // Corresponds with GET /api/v1/build-sets/of/{name} (the `ResolveBuildSet` operationId).
 func (c *Client) ResolveBuildSet(ctx context.Context, name BuildSetName, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1466,47 +1144,9 @@ func (c *Client) GetBuildSet(ctx context.Context, name BuildSetName, reqEditors 
 	return c.Client.Do(req)
 }
 
-// AddBuildLabelsWithBody Add labels to a build
-//
-// Attaches additional key/value labels to an existing build, e.g. once it has passed further testing. When label validation is `STRICT`, fails if a label does not fit its label definition.
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /api/v1/builds/add-labels/{buildId} (the `AddBuildLabels` operationId).
-func (c *Client) AddBuildLabelsWithBody(ctx context.Context, buildId BuildId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAddBuildLabelsRequestWithBody(c.Server, buildId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// AddBuildLabels Add labels to a build
-//
-// Attaches additional key/value labels to an existing build, e.g. once it has passed further testing. When label validation is `STRICT`, fails if a label does not fit its label definition.
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /api/v1/builds/add-labels/{buildId} (the `AddBuildLabels` operationId).
-func (c *Client) AddBuildLabels(ctx context.Context, buildId BuildId, body AddBuildLabelsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAddBuildLabelsRequest(c.Server, buildId, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
 // CreateBuildWithBody Register a build
 //
-// Records a finished build. Project and branch are created on the fly the first time a build for them arrives. The id in the request is ignored. Fails if a build with the same project, branch and build number already exists. When label validation is `STRICT`, fails if a label does not fit its label definition.
+// Records a finished build. Project and branch are created on the fly the first time a build for them arrives. The id in the request is ignored. Fails if a build with the same project, branch and build number already exists. `data` is optional and may take at most 64 KiB of JSON; more is refused with `400`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1525,7 +1165,7 @@ func (c *Client) CreateBuildWithBody(ctx context.Context, contentType string, bo
 
 // CreateBuild Register a build
 //
-// Records a finished build. Project and branch are created on the fly the first time a build for them arrives. The id in the request is ignored. Fails if a build with the same project, branch and build number already exists. When label validation is `STRICT`, fails if a label does not fit its label definition.
+// Records a finished build. Project and branch are created on the fly the first time a build for them arrives. The id in the request is ignored. Fails if a build with the same project, branch and build number already exists. `data` is optional and may take at most 64 KiB of JSON; more is refused with `400`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1542,9 +1182,47 @@ func (c *Client) CreateBuild(ctx context.Context, body CreateBuildJSONRequestBod
 	return c.Client.Do(req)
 }
 
+// MergeBuildDataWithBody Merge data into a build
+//
+// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The merged `data` may take at most 64 KiB of JSON; more is refused with `400` and nothing changes. Returns the build. A merge that loses to a concurrent change of the same build is refused with `409` and stores nothing.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/builds/merge-data/{buildId} (the `MergeBuildData` operationId).
+func (c *Client) MergeBuildDataWithBody(ctx context.Context, buildId BuildId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMergeBuildDataRequestWithBody(c.Server, buildId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MergeBuildData Merge data into a build
+//
+// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The merged `data` may take at most 64 KiB of JSON; more is refused with `400` and nothing changes. Returns the build. A merge that loses to a concurrent change of the same build is refused with `409` and stores nothing.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/builds/merge-data/{buildId} (the `MergeBuildData` operationId).
+func (c *Client) MergeBuildData(ctx context.Context, buildId BuildId, body MergeBuildDataJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMergeBuildDataRequest(c.Server, buildId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // SearchBuildsWithBody Search builds
 //
-// Pages through builds matching all given criteria; every criterion is optional, so `{}` returns the latest builds. `minBuildNumber`/`maxBuildNumber` are exclusive bounds. When `labels` are given, a build matches if it carries any of them (key and value must both match). Defaults: page 0, 10 per page, sorted by `buildNumber` descending.
+// Pages through builds matching all given criteria; every criterion is optional, so `{}` returns the latest builds. `minBuildNumber`/`maxBuildNumber` are exclusive bounds. When `data` is given, a build matches if its `data` contains all of it, at any depth. Defaults: page 0, 10 per page, sorted by `buildNumber` descending.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1563,7 +1241,7 @@ func (c *Client) SearchBuildsWithBody(ctx context.Context, contentType string, b
 
 // SearchBuilds Search builds
 //
-// Pages through builds matching all given criteria; every criterion is optional, so `{}` returns the latest builds. `minBuildNumber`/`maxBuildNumber` are exclusive bounds. When `labels` are given, a build matches if it carries any of them (key and value must both match). Defaults: page 0, 10 per page, sorted by `buildNumber` descending.
+// Pages through builds matching all given criteria; every criterion is optional, so `{}` returns the latest builds. `minBuildNumber`/`maxBuildNumber` are exclusive bounds. When `data` is given, a build matches if its `data` contains all of it, at any depth. Defaults: page 0, 10 per page, sorted by `buildNumber` descending.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1582,7 +1260,7 @@ func (c *Client) SearchBuilds(ctx context.Context, body SearchBuildsJSONRequestB
 
 // GetBuild Get a build
 //
-// Returns a single build, including its labels.
+// Returns a single build, including its `data`.
 //
 // Corresponds with GET /api/v1/builds/{buildId} (the `GetBuild` operationId).
 func (c *Client) GetBuild(ctx context.Context, buildId BuildId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1599,7 +1277,7 @@ func (c *Client) GetBuild(ctx context.Context, buildId BuildId, reqEditors ...Re
 
 // CreateDeploymentWithBody Record a deployment
 //
-// Records that the given builds (referenced by `id`; other build fields are ignored) were deployed to `serverName` now. The server is created if it is not known yet. Build ids that do not exist are skipped. When label validation is `STRICT`, fails if a label does not fit its label definition.
+// Records that the given builds (referenced by `id`; other build fields are ignored) were deployed to `serverName` now. The server is created if it is not known yet. Build ids that do not exist are skipped. `data` is optional and may take at most 64 KiB of JSON; more is refused with `400`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1618,7 +1296,7 @@ func (c *Client) CreateDeploymentWithBody(ctx context.Context, contentType strin
 
 // CreateDeployment Record a deployment
 //
-// Records that the given builds (referenced by `id`; other build fields are ignored) were deployed to `serverName` now. The server is created if it is not known yet. Build ids that do not exist are skipped. When label validation is `STRICT`, fails if a label does not fit its label definition.
+// Records that the given builds (referenced by `id`; other build fields are ignored) were deployed to `serverName` now. The server is created if it is not known yet. Build ids that do not exist are skipped. `data` is optional and may take at most 64 KiB of JSON; more is refused with `400`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1635,15 +1313,15 @@ func (c *Client) CreateDeployment(ctx context.Context, body CreateDeploymentJSON
 	return c.Client.Do(req)
 }
 
-// AddLabelsToDeployedBuildsWithBody Label all builds of a deployment
+// MergeDataToDeployedBuildsWithBody Merge data into all builds of a deployment
 //
-// Adds the labels to every build of the deployment, e.g. `qa=passed` after tests ran against it. When label validation is `STRICT`, fails if a label does not fit its label definition.
+// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The deployment's own `data` is unchanged. If the merged `data` of any build would take more than 64 KiB of JSON, the answer is `400` and no build changes. A merge that loses to a concurrent change of one of the builds is refused with `409` and stores nothing. Returns the deployment with its merged builds.
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /api/v1/deployments/add-labels-to-builds/{deploymentId} (the `AddLabelsToDeployedBuilds` operationId).
-func (c *Client) AddLabelsToDeployedBuildsWithBody(ctx context.Context, deploymentId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAddLabelsToDeployedBuildsRequestWithBody(c.Server, deploymentId, contentType, body)
+// Corresponds with POST /api/v1/deployments/merge-data-to-builds/{deploymentId} (the `MergeDataToDeployedBuilds` operationId).
+func (c *Client) MergeDataToDeployedBuildsWithBody(ctx context.Context, deploymentId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMergeDataToDeployedBuildsRequestWithBody(c.Server, deploymentId, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1654,15 +1332,15 @@ func (c *Client) AddLabelsToDeployedBuildsWithBody(ctx context.Context, deployme
 	return c.Client.Do(req)
 }
 
-// AddLabelsToDeployedBuilds Label all builds of a deployment
+// MergeDataToDeployedBuilds Merge data into all builds of a deployment
 //
-// Adds the labels to every build of the deployment, e.g. `qa=passed` after tests ran against it. When label validation is `STRICT`, fails if a label does not fit its label definition.
+// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The deployment's own `data` is unchanged. If the merged `data` of any build would take more than 64 KiB of JSON, the answer is `400` and no build changes. A merge that loses to a concurrent change of one of the builds is refused with `409` and stores nothing. Returns the deployment with its merged builds.
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /api/v1/deployments/add-labels-to-builds/{deploymentId} (the `AddLabelsToDeployedBuilds` operationId).
-func (c *Client) AddLabelsToDeployedBuilds(ctx context.Context, deploymentId int64, body AddLabelsToDeployedBuildsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAddLabelsToDeployedBuildsRequest(c.Server, deploymentId, body)
+// Corresponds with POST /api/v1/deployments/merge-data-to-builds/{deploymentId} (the `MergeDataToDeployedBuilds` operationId).
+func (c *Client) MergeDataToDeployedBuilds(ctx context.Context, deploymentId int64, body MergeDataToDeployedBuildsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMergeDataToDeployedBuildsRequest(c.Server, deploymentId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1675,7 +1353,7 @@ func (c *Client) AddLabelsToDeployedBuilds(ctx context.Context, deploymentId int
 
 // SearchDeploymentsWithBody Search deployments
 //
-// Pages through deployments, optionally of one server. Defaults: page 0, 10 per page, newest first.
+// Pages through deployments, optionally of one server and of those whose own `data` contains the given `data`: contains, at any depth, exact values (case-sensitive strings, types count; an array matches when the deployment's array contains its elements). Defaults: page 0, 10 per page, newest first.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1694,7 +1372,7 @@ func (c *Client) SearchDeploymentsWithBody(ctx context.Context, contentType stri
 
 // SearchDeployments Search deployments
 //
-// Pages through deployments, optionally of one server. Defaults: page 0, 10 per page, newest first.
+// Pages through deployments, optionally of one server and of those whose own `data` contains the given `data`: contains, at any depth, exact values (case-sensitive strings, types count; an array matches when the deployment's array contains its elements). Defaults: page 0, 10 per page, newest first.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1718,165 +1396,6 @@ func (c *Client) SearchDeployments(ctx context.Context, body SearchDeploymentsJS
 // Corresponds with GET /api/v1/deployments/{serverName} (the `CurrentDeployment` operationId).
 func (c *Client) CurrentDeployment(ctx context.Context, serverName string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCurrentDeploymentRequest(c.Server, serverName)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// ListLabelDefinitions List label definitions
-//
-// All label definitions, ordered by key.
-//
-// Corresponds with GET /api/v1/label-definitions (the `ListLabelDefinitions` operationId).
-func (c *Client) ListLabelDefinitions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListLabelDefinitionsRequest(c.Server)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// DeleteLabelDefinition Delete a label definition
-//
-// Removes the definition only; labels with that key stay as they are. Does nothing if no definition exists for the key.
-//
-// Corresponds with DELETE /api/v1/label-definitions/{key} (the `DeleteLabelDefinition` operationId).
-func (c *Client) DeleteLabelDefinition(ctx context.Context, key LabelKey, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewDeleteLabelDefinitionRequest(c.Server, key)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// GetLabelDefinition Get a label definition
-//
-// Keys are compared ignoring case.
-//
-// Corresponds with GET /api/v1/label-definitions/{key} (the `GetLabelDefinition` operationId).
-func (c *Client) GetLabelDefinition(ctx context.Context, key LabelKey, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetLabelDefinitionRequest(c.Server, key)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// SaveLabelDefinitionWithBody Create or replace a label definition
-//
-// Creates the definition of the label key, or replaces it if one exists (keys are compared ignoring case). The key is taken from the path; a `key` in the body is ignored. Fails if the definition is inconsistent, e.g. an `ENUM` without `allowedValues`, an invalid `pattern`, or a `valueStyles` entry for a value the definition does not allow. Existing labels are never changed; the response lists the stored labels that do not fit the new definition. With `dryRun` nothing is saved, so the effect of a change can be checked first.
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with PUT /api/v1/label-definitions/{key} (the `SaveLabelDefinition` operationId).
-func (c *Client) SaveLabelDefinitionWithBody(ctx context.Context, key LabelKey, params *SaveLabelDefinitionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewSaveLabelDefinitionRequestWithBody(c.Server, key, params, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// SaveLabelDefinition Create or replace a label definition
-//
-// Creates the definition of the label key, or replaces it if one exists (keys are compared ignoring case). The key is taken from the path; a `key` in the body is ignored. Fails if the definition is inconsistent, e.g. an `ENUM` without `allowedValues`, an invalid `pattern`, or a `valueStyles` entry for a value the definition does not allow. Existing labels are never changed; the response lists the stored labels that do not fit the new definition. With `dryRun` nothing is saved, so the effect of a change can be checked first.
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with PUT /api/v1/label-definitions/{key} (the `SaveLabelDefinition` operationId).
-func (c *Client) SaveLabelDefinition(ctx context.Context, key LabelKey, params *SaveLabelDefinitionParams, body SaveLabelDefinitionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewSaveLabelDefinitionRequest(c.Server, key, params, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// GetLabelSettings Get the label settings
-//
-// Corresponds with GET /api/v1/label-settings (the `GetLabelSettings` operationId).
-func (c *Client) GetLabelSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetLabelSettingsRequest(c.Server)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// SaveLabelSettingsWithBody Change the label settings
-//
-// Switching to `STRICT` does not touch stored labels; check `label-violations` first.
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with PUT /api/v1/label-settings (the `SaveLabelSettings` operationId).
-func (c *Client) SaveLabelSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewSaveLabelSettingsRequestWithBody(c.Server, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// SaveLabelSettings Change the label settings
-//
-// Switching to `STRICT` does not touch stored labels; check `label-violations` first.
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with PUT /api/v1/label-settings (the `SaveLabelSettings` operationId).
-func (c *Client) SaveLabelSettings(ctx context.Context, body SaveLabelSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewSaveLabelSettingsRequest(c.Server, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// ListLabelViolations Stored labels that do not fit their definition
-//
-// Conformance report over all label definitions: every stored build and deployment label whose key has a definition but whose value does not fit it, or that sits on an entity the definition is not meant for. Values that differ only in case are counted together. Labels without a definition are never listed. Use it before switching label validation to `STRICT`.
-//
-// Corresponds with GET /api/v1/label-violations (the `ListLabelViolations` operationId).
-func (c *Client) ListLabelViolations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListLabelViolationsRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -1964,9 +1483,9 @@ func (c *Client) DeactivateProject(ctx context.Context, projectId ProjectId, req
 	return c.Client.Do(req)
 }
 
-// GetSearchData Known projects, branches, label keys and label definitions
+// GetSearchData Known projects and branches
 //
-// Active projects with their branch names, every label key used on any build, and all label definitions, e.g. to offer typed label filters.
+// Active projects with their branch names, e.g. to offer them as filters.
 //
 // Corresponds with GET /api/v1/search-data (the `GetSearchData` operationId).
 func (c *Client) GetSearchData(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -2034,7 +1553,7 @@ func (c *Client) UpdateServer(ctx context.Context, body UpdateServerJSONRequestB
 	return c.Client.Do(req)
 }
 
-// GetStats Counts of projects, branches, builds and labels
+// GetStats Counts of projects, branches and builds
 //
 // Corresponds with GET /api/v1/stats (the `GetStats` operationId).
 func (c *Client) GetStats(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -2406,53 +1925,6 @@ func NewGetBuildSetRequest(server string, name BuildSetName) (*http.Request, err
 	return req, nil
 }
 
-// NewAddBuildLabelsRequest calls the generic AddBuildLabels builder with application/json body
-func NewAddBuildLabelsRequest(server string, buildId BuildId, body AddBuildLabelsJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := runtime.JSONMarshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewAddBuildLabelsRequestWithBody(server, buildId, "application/json", bodyReader)
-}
-
-// NewAddBuildLabelsRequestWithBody constructs an http.Request for the AddBuildLabels method, with any body, and a specified content type
-func NewAddBuildLabelsRequestWithBody(server string, buildId BuildId, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "buildId", buildId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := "/api/v1/builds/add-labels/" + pathParam0
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
 // NewCreateBuildRequest calls the generic CreateBuild builder with application/json body
 func NewCreateBuildRequest(server string, body CreateBuildJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -2474,6 +1946,53 @@ func NewCreateBuildRequestWithBody(server string, contentType string, body io.Re
 	}
 
 	operationPath := "/api/v1/builds/create"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewMergeBuildDataRequest calls the generic MergeBuildData builder with application/json body
+func NewMergeBuildDataRequest(server string, buildId BuildId, body MergeBuildDataJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewMergeBuildDataRequestWithBody(server, buildId, "application/json", bodyReader)
+}
+
+// NewMergeBuildDataRequestWithBody constructs an http.Request for the MergeBuildData method, with any body, and a specified content type
+func NewMergeBuildDataRequestWithBody(server string, buildId BuildId, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "buildId", buildId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/builds/merge-data/" + pathParam0
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -2607,19 +2126,19 @@ func NewCreateDeploymentRequestWithBody(server string, contentType string, body 
 	return req, nil
 }
 
-// NewAddLabelsToDeployedBuildsRequest calls the generic AddLabelsToDeployedBuilds builder with application/json body
-func NewAddLabelsToDeployedBuildsRequest(server string, deploymentId int64, body AddLabelsToDeployedBuildsJSONRequestBody) (*http.Request, error) {
+// NewMergeDataToDeployedBuildsRequest calls the generic MergeDataToDeployedBuilds builder with application/json body
+func NewMergeDataToDeployedBuildsRequest(server string, deploymentId int64, body MergeDataToDeployedBuildsJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewAddLabelsToDeployedBuildsRequestWithBody(server, deploymentId, "application/json", bodyReader)
+	return NewMergeDataToDeployedBuildsRequestWithBody(server, deploymentId, "application/json", bodyReader)
 }
 
-// NewAddLabelsToDeployedBuildsRequestWithBody constructs an http.Request for the AddLabelsToDeployedBuilds method, with any body, and a specified content type
-func NewAddLabelsToDeployedBuildsRequestWithBody(server string, deploymentId int64, contentType string, body io.Reader) (*http.Request, error) {
+// NewMergeDataToDeployedBuildsRequestWithBody constructs an http.Request for the MergeDataToDeployedBuilds method, with any body, and a specified content type
+func NewMergeDataToDeployedBuildsRequestWithBody(server string, deploymentId int64, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -2634,7 +2153,7 @@ func NewAddLabelsToDeployedBuildsRequestWithBody(server string, deploymentId int
 		return nil, err
 	}
 
-	operationPath := "/api/v1/deployments/add-labels-to-builds/" + pathParam0
+	operationPath := "/api/v1/deployments/merge-data-to-builds/" + pathParam0
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -2711,269 +2230,6 @@ func NewCurrentDeploymentRequest(server string, serverName string) (*http.Reques
 	}
 
 	operationPath := "/api/v1/deployments/" + pathParam0
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewListLabelDefinitionsRequest constructs an http.Request for the ListLabelDefinitions method
-func NewListLabelDefinitionsRequest(server string) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := "/api/v1/label-definitions"
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewDeleteLabelDefinitionRequest constructs an http.Request for the DeleteLabelDefinition method
-func NewDeleteLabelDefinitionRequest(server string, key LabelKey) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := "/api/v1/label-definitions/" + pathParam0
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewGetLabelDefinitionRequest constructs an http.Request for the GetLabelDefinition method
-func NewGetLabelDefinitionRequest(server string, key LabelKey) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := "/api/v1/label-definitions/" + pathParam0
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewSaveLabelDefinitionRequest calls the generic SaveLabelDefinition builder with application/json body
-func NewSaveLabelDefinitionRequest(server string, key LabelKey, params *SaveLabelDefinitionParams, body SaveLabelDefinitionJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := runtime.JSONMarshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewSaveLabelDefinitionRequestWithBody(server, key, params, "application/json", bodyReader)
-}
-
-// NewSaveLabelDefinitionRequestWithBody constructs an http.Request for the SaveLabelDefinition method, with any body, and a specified content type
-func NewSaveLabelDefinitionRequestWithBody(server string, key LabelKey, params *SaveLabelDefinitionParams, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := "/api/v1/label-definitions/" + pathParam0
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	if params != nil {
-		// queryValues collects non-styled parameters (passthrough, JSON)
-		// that are safe to round-trip through url.Values.Encode().
-		queryValues := queryURL.Query()
-		// rawQueryFragments collects pre-encoded query fragments from
-		// styled parameters, preserving literal commas as delimiters
-		// per the OpenAPI spec (e.g. "color=blue,black,brown").
-		var rawQueryFragments []string
-
-		if params.DryRun != nil {
-
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dryRun", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
-				return nil, err
-			} else {
-				for _, qp := range strings.Split(queryFrag, "&") {
-					rawQueryFragments = append(rawQueryFragments, qp)
-				}
-			}
-
-		}
-
-		if encoded := queryValues.Encode(); encoded != "" {
-			rawQueryFragments = append(rawQueryFragments, encoded)
-		}
-		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
-	}
-
-	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
-// NewGetLabelSettingsRequest constructs an http.Request for the GetLabelSettings method
-func NewGetLabelSettingsRequest(server string) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := "/api/v1/label-settings"
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewSaveLabelSettingsRequest calls the generic SaveLabelSettings builder with application/json body
-func NewSaveLabelSettingsRequest(server string, body SaveLabelSettingsJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := runtime.JSONMarshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewSaveLabelSettingsRequestWithBody(server, "application/json", bodyReader)
-}
-
-// NewSaveLabelSettingsRequestWithBody constructs an http.Request for the SaveLabelSettings method, with any body, and a specified content type
-func NewSaveLabelSettingsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := "/api/v1/label-settings"
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
-// NewListLabelViolationsRequest constructs an http.Request for the ListLabelViolations method
-func NewListLabelViolationsRequest(server string) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := "/api/v1/label-violations"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -3373,7 +2629,7 @@ type ClientWithResponsesInterface interface {
 
 	// SaveBuildSetWithBodyWithResponse Create or update a build-set template
 	//
-	// Without an `id` a new template is created; its name must be unique. With an `id` the existing template is updated and its build templates are replaced by the ones sent. When label validation is `STRICT`, fails if a template's label does not fit its label definition (a build could never carry it).
+	// Without an `id` a new template is created; its name must be unique. With an `id` the existing template is updated and its build templates are replaced by the ones sent. The `data` of one build template may take at most 64 KiB of JSON; more is refused with `400`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -3382,7 +2638,7 @@ type ClientWithResponsesInterface interface {
 
 	// SaveBuildSetWithResponse Create or update a build-set template
 	//
-	// Without an `id` a new template is created; its name must be unique. With an `id` the existing template is updated and its build templates are replaced by the ones sent. When label validation is `STRICT`, fails if a template's label does not fit its label definition (a build could never carry it).
+	// Without an `id` a new template is created; its name must be unique. With an `id` the existing template is updated and its build templates are replaced by the ones sent. The `data` of one build template may take at most 64 KiB of JSON; more is refused with `400`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -3398,7 +2654,7 @@ type ClientWithResponsesInterface interface {
 
 	// ResolveBuildSetWithResponse Resolve a build-set template
 	//
-	// Returns, per project, the build each template of the build set selects: the pinned build number if set, else the latest build matching branch and labels. Templates that match no build are left out.
+	// Returns, per project, the build each template of the build set selects: the pinned build number if set, else the latest build matching branch and `data`. Templates that match no build are left out.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -3439,27 +2695,9 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/build-sets/{name} (the `GetBuildSet` operationId).
 	GetBuildSetWithResponse(ctx context.Context, name BuildSetName, reqEditors ...RequestEditorFn) (*GetBuildSetResponse, error)
 
-	// AddBuildLabelsWithBodyWithResponse Add labels to a build
-	//
-	// Attaches additional key/value labels to an existing build, e.g. once it has passed further testing. When label validation is `STRICT`, fails if a label does not fit its label definition.
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /api/v1/builds/add-labels/{buildId} (the `AddBuildLabels` operationId).
-	AddBuildLabelsWithBodyWithResponse(ctx context.Context, buildId BuildId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddBuildLabelsResponse, error)
-
-	// AddBuildLabelsWithResponse Add labels to a build
-	//
-	// Attaches additional key/value labels to an existing build, e.g. once it has passed further testing. When label validation is `STRICT`, fails if a label does not fit its label definition.
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /api/v1/builds/add-labels/{buildId} (the `AddBuildLabels` operationId).
-	AddBuildLabelsWithResponse(ctx context.Context, buildId BuildId, body AddBuildLabelsJSONRequestBody, reqEditors ...RequestEditorFn) (*AddBuildLabelsResponse, error)
-
 	// CreateBuildWithBodyWithResponse Register a build
 	//
-	// Records a finished build. Project and branch are created on the fly the first time a build for them arrives. The id in the request is ignored. Fails if a build with the same project, branch and build number already exists. When label validation is `STRICT`, fails if a label does not fit its label definition.
+	// Records a finished build. Project and branch are created on the fly the first time a build for them arrives. The id in the request is ignored. Fails if a build with the same project, branch and build number already exists. `data` is optional and may take at most 64 KiB of JSON; more is refused with `400`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -3468,16 +2706,34 @@ type ClientWithResponsesInterface interface {
 
 	// CreateBuildWithResponse Register a build
 	//
-	// Records a finished build. Project and branch are created on the fly the first time a build for them arrives. The id in the request is ignored. Fails if a build with the same project, branch and build number already exists. When label validation is `STRICT`, fails if a label does not fit its label definition.
+	// Records a finished build. Project and branch are created on the fly the first time a build for them arrives. The id in the request is ignored. Fails if a build with the same project, branch and build number already exists. `data` is optional and may take at most 64 KiB of JSON; more is refused with `400`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /api/v1/builds/create (the `CreateBuild` operationId).
 	CreateBuildWithResponse(ctx context.Context, body CreateBuildJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateBuildResponse, error)
 
+	// MergeBuildDataWithBodyWithResponse Merge data into a build
+	//
+	// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The merged `data` may take at most 64 KiB of JSON; more is refused with `400` and nothing changes. Returns the build. A merge that loses to a concurrent change of the same build is refused with `409` and stores nothing.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/builds/merge-data/{buildId} (the `MergeBuildData` operationId).
+	MergeBuildDataWithBodyWithResponse(ctx context.Context, buildId BuildId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MergeBuildDataResponse, error)
+
+	// MergeBuildDataWithResponse Merge data into a build
+	//
+	// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The merged `data` may take at most 64 KiB of JSON; more is refused with `400` and nothing changes. Returns the build. A merge that loses to a concurrent change of the same build is refused with `409` and stores nothing.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/builds/merge-data/{buildId} (the `MergeBuildData` operationId).
+	MergeBuildDataWithResponse(ctx context.Context, buildId BuildId, body MergeBuildDataJSONRequestBody, reqEditors ...RequestEditorFn) (*MergeBuildDataResponse, error)
+
 	// SearchBuildsWithBodyWithResponse Search builds
 	//
-	// Pages through builds matching all given criteria; every criterion is optional, so `{}` returns the latest builds. `minBuildNumber`/`maxBuildNumber` are exclusive bounds. When `labels` are given, a build matches if it carries any of them (key and value must both match). Defaults: page 0, 10 per page, sorted by `buildNumber` descending.
+	// Pages through builds matching all given criteria; every criterion is optional, so `{}` returns the latest builds. `minBuildNumber`/`maxBuildNumber` are exclusive bounds. When `data` is given, a build matches if its `data` contains all of it, at any depth. Defaults: page 0, 10 per page, sorted by `buildNumber` descending.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -3486,7 +2742,7 @@ type ClientWithResponsesInterface interface {
 
 	// SearchBuildsWithResponse Search builds
 	//
-	// Pages through builds matching all given criteria; every criterion is optional, so `{}` returns the latest builds. `minBuildNumber`/`maxBuildNumber` are exclusive bounds. When `labels` are given, a build matches if it carries any of them (key and value must both match). Defaults: page 0, 10 per page, sorted by `buildNumber` descending.
+	// Pages through builds matching all given criteria; every criterion is optional, so `{}` returns the latest builds. `minBuildNumber`/`maxBuildNumber` are exclusive bounds. When `data` is given, a build matches if its `data` contains all of it, at any depth. Defaults: page 0, 10 per page, sorted by `buildNumber` descending.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -3495,7 +2751,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetBuildWithResponse Get a build
 	//
-	// Returns a single build, including its labels.
+	// Returns a single build, including its `data`.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -3504,7 +2760,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateDeploymentWithBodyWithResponse Record a deployment
 	//
-	// Records that the given builds (referenced by `id`; other build fields are ignored) were deployed to `serverName` now. The server is created if it is not known yet. Build ids that do not exist are skipped. When label validation is `STRICT`, fails if a label does not fit its label definition.
+	// Records that the given builds (referenced by `id`; other build fields are ignored) were deployed to `serverName` now. The server is created if it is not known yet. Build ids that do not exist are skipped. `data` is optional and may take at most 64 KiB of JSON; more is refused with `400`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -3513,34 +2769,34 @@ type ClientWithResponsesInterface interface {
 
 	// CreateDeploymentWithResponse Record a deployment
 	//
-	// Records that the given builds (referenced by `id`; other build fields are ignored) were deployed to `serverName` now. The server is created if it is not known yet. Build ids that do not exist are skipped. When label validation is `STRICT`, fails if a label does not fit its label definition.
+	// Records that the given builds (referenced by `id`; other build fields are ignored) were deployed to `serverName` now. The server is created if it is not known yet. Build ids that do not exist are skipped. `data` is optional and may take at most 64 KiB of JSON; more is refused with `400`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /api/v1/deployments (the `CreateDeployment` operationId).
 	CreateDeploymentWithResponse(ctx context.Context, body CreateDeploymentJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDeploymentResponse, error)
 
-	// AddLabelsToDeployedBuildsWithBodyWithResponse Label all builds of a deployment
+	// MergeDataToDeployedBuildsWithBodyWithResponse Merge data into all builds of a deployment
 	//
-	// Adds the labels to every build of the deployment, e.g. `qa=passed` after tests ran against it. When label validation is `STRICT`, fails if a label does not fit its label definition.
+	// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The deployment's own `data` is unchanged. If the merged `data` of any build would take more than 64 KiB of JSON, the answer is `400` and no build changes. A merge that loses to a concurrent change of one of the builds is refused with `409` and stores nothing. Returns the deployment with its merged builds.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /api/v1/deployments/add-labels-to-builds/{deploymentId} (the `AddLabelsToDeployedBuilds` operationId).
-	AddLabelsToDeployedBuildsWithBodyWithResponse(ctx context.Context, deploymentId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddLabelsToDeployedBuildsResponse, error)
+	// Corresponds with POST /api/v1/deployments/merge-data-to-builds/{deploymentId} (the `MergeDataToDeployedBuilds` operationId).
+	MergeDataToDeployedBuildsWithBodyWithResponse(ctx context.Context, deploymentId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MergeDataToDeployedBuildsResponse, error)
 
-	// AddLabelsToDeployedBuildsWithResponse Label all builds of a deployment
+	// MergeDataToDeployedBuildsWithResponse Merge data into all builds of a deployment
 	//
-	// Adds the labels to every build of the deployment, e.g. `qa=passed` after tests ran against it. When label validation is `STRICT`, fails if a label does not fit its label definition.
+	// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The deployment's own `data` is unchanged. If the merged `data` of any build would take more than 64 KiB of JSON, the answer is `400` and no build changes. A merge that loses to a concurrent change of one of the builds is refused with `409` and stores nothing. Returns the deployment with its merged builds.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /api/v1/deployments/add-labels-to-builds/{deploymentId} (the `AddLabelsToDeployedBuilds` operationId).
-	AddLabelsToDeployedBuildsWithResponse(ctx context.Context, deploymentId int64, body AddLabelsToDeployedBuildsJSONRequestBody, reqEditors ...RequestEditorFn) (*AddLabelsToDeployedBuildsResponse, error)
+	// Corresponds with POST /api/v1/deployments/merge-data-to-builds/{deploymentId} (the `MergeDataToDeployedBuilds` operationId).
+	MergeDataToDeployedBuildsWithResponse(ctx context.Context, deploymentId int64, body MergeDataToDeployedBuildsJSONRequestBody, reqEditors ...RequestEditorFn) (*MergeDataToDeployedBuildsResponse, error)
 
 	// SearchDeploymentsWithBodyWithResponse Search deployments
 	//
-	// Pages through deployments, optionally of one server. Defaults: page 0, 10 per page, newest first.
+	// Pages through deployments, optionally of one server and of those whose own `data` contains the given `data`: contains, at any depth, exact values (case-sensitive strings, types count; an array matches when the deployment's array contains its elements). Defaults: page 0, 10 per page, newest first.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -3549,7 +2805,7 @@ type ClientWithResponsesInterface interface {
 
 	// SearchDeploymentsWithResponse Search deployments
 	//
-	// Pages through deployments, optionally of one server. Defaults: page 0, 10 per page, newest first.
+	// Pages through deployments, optionally of one server and of those whose own `data` contains the given `data`: contains, at any depth, exact values (case-sensitive strings, types count; an array matches when the deployment's array contains its elements). Defaults: page 0, 10 per page, newest first.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -3564,85 +2820,6 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /api/v1/deployments/{serverName} (the `CurrentDeployment` operationId).
 	CurrentDeploymentWithResponse(ctx context.Context, serverName string, reqEditors ...RequestEditorFn) (*CurrentDeploymentResponse, error)
-
-	// ListLabelDefinitionsWithResponse List label definitions
-	//
-	// All label definitions, ordered by key.
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with GET /api/v1/label-definitions (the `ListLabelDefinitions` operationId).
-	ListLabelDefinitionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListLabelDefinitionsResponse, error)
-
-	// DeleteLabelDefinitionWithResponse Delete a label definition
-	//
-	// Removes the definition only; labels with that key stay as they are. Does nothing if no definition exists for the key.
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with DELETE /api/v1/label-definitions/{key} (the `DeleteLabelDefinition` operationId).
-	DeleteLabelDefinitionWithResponse(ctx context.Context, key LabelKey, reqEditors ...RequestEditorFn) (*DeleteLabelDefinitionResponse, error)
-
-	// GetLabelDefinitionWithResponse Get a label definition
-	//
-	// Keys are compared ignoring case.
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with GET /api/v1/label-definitions/{key} (the `GetLabelDefinition` operationId).
-	GetLabelDefinitionWithResponse(ctx context.Context, key LabelKey, reqEditors ...RequestEditorFn) (*GetLabelDefinitionResponse, error)
-
-	// SaveLabelDefinitionWithBodyWithResponse Create or replace a label definition
-	//
-	// Creates the definition of the label key, or replaces it if one exists (keys are compared ignoring case). The key is taken from the path; a `key` in the body is ignored. Fails if the definition is inconsistent, e.g. an `ENUM` without `allowedValues`, an invalid `pattern`, or a `valueStyles` entry for a value the definition does not allow. Existing labels are never changed; the response lists the stored labels that do not fit the new definition. With `dryRun` nothing is saved, so the effect of a change can be checked first.
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with PUT /api/v1/label-definitions/{key} (the `SaveLabelDefinition` operationId).
-	SaveLabelDefinitionWithBodyWithResponse(ctx context.Context, key LabelKey, params *SaveLabelDefinitionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SaveLabelDefinitionResponse, error)
-
-	// SaveLabelDefinitionWithResponse Create or replace a label definition
-	//
-	// Creates the definition of the label key, or replaces it if one exists (keys are compared ignoring case). The key is taken from the path; a `key` in the body is ignored. Fails if the definition is inconsistent, e.g. an `ENUM` without `allowedValues`, an invalid `pattern`, or a `valueStyles` entry for a value the definition does not allow. Existing labels are never changed; the response lists the stored labels that do not fit the new definition. With `dryRun` nothing is saved, so the effect of a change can be checked first.
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with PUT /api/v1/label-definitions/{key} (the `SaveLabelDefinition` operationId).
-	SaveLabelDefinitionWithResponse(ctx context.Context, key LabelKey, params *SaveLabelDefinitionParams, body SaveLabelDefinitionJSONRequestBody, reqEditors ...RequestEditorFn) (*SaveLabelDefinitionResponse, error)
-
-	// GetLabelSettingsWithResponse Get the label settings
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with GET /api/v1/label-settings (the `GetLabelSettings` operationId).
-	GetLabelSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetLabelSettingsResponse, error)
-
-	// SaveLabelSettingsWithBodyWithResponse Change the label settings
-	//
-	// Switching to `STRICT` does not touch stored labels; check `label-violations` first.
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with PUT /api/v1/label-settings (the `SaveLabelSettings` operationId).
-	SaveLabelSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SaveLabelSettingsResponse, error)
-
-	// SaveLabelSettingsWithResponse Change the label settings
-	//
-	// Switching to `STRICT` does not touch stored labels; check `label-violations` first.
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with PUT /api/v1/label-settings (the `SaveLabelSettings` operationId).
-	SaveLabelSettingsWithResponse(ctx context.Context, body SaveLabelSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*SaveLabelSettingsResponse, error)
-
-	// ListLabelViolationsWithResponse Stored labels that do not fit their definition
-	//
-	// Conformance report over all label definitions: every stored build and deployment label whose key has a definition but whose value does not fit it, or that sits on an entity the definition is not meant for. Values that differ only in case are counted together. Labels without a definition are never listed. Use it before switching label validation to `STRICT`.
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with GET /api/v1/label-violations (the `ListLabelViolations` operationId).
-	ListLabelViolationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListLabelViolationsResponse, error)
 
 	// ListProjectsWithResponse List projects
 	//
@@ -3681,9 +2858,9 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/projects/inactive/{projectId} (the `DeactivateProject` operationId).
 	DeactivateProjectWithResponse(ctx context.Context, projectId ProjectId, reqEditors ...RequestEditorFn) (*DeactivateProjectResponse, error)
 
-	// GetSearchDataWithResponse Known projects, branches, label keys and label definitions
+	// GetSearchDataWithResponse Known projects and branches
 	//
-	// Active projects with their branch names, every label key used on any build, and all label definitions, e.g. to offer typed label filters.
+	// Active projects with their branch names, e.g. to offer them as filters.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -3715,7 +2892,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/servers (the `UpdateServer` operationId).
 	UpdateServerWithResponse(ctx context.Context, body UpdateServerJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateServerResponse, error)
 
-	// GetStatsWithResponse Counts of projects, branches, builds and labels
+	// GetStatsWithResponse Counts of projects, branches and builds
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -3778,6 +2955,8 @@ type NextBuildNumberResponse struct {
 	JSON200 *IBuildNumber
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -3788,6 +2967,11 @@ func (r NextBuildNumberResponse) GetJSON200() *IBuildNumber {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r NextBuildNumberResponse) GetJSON401() *Unauthorized {
 	return r.JSON401
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r NextBuildNumberResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -3826,6 +3010,8 @@ type SetBuildNumberResponse struct {
 	JSON200 *IBuildNumber
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -3836,6 +3022,11 @@ func (r SetBuildNumberResponse) GetJSON200() *IBuildNumber {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r SetBuildNumberResponse) GetJSON401() *Unauthorized {
 	return r.JSON401
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r SetBuildNumberResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -3924,6 +3115,8 @@ type SaveBuildSetResponse struct {
 	JSON400 *InvalidRequest
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -3939,6 +3132,11 @@ func (r SaveBuildSetResponse) GetJSON400() *InvalidRequest {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r SaveBuildSetResponse) GetJSON401() *Unauthorized {
 	return r.JSON401
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r SaveBuildSetResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -4080,6 +3278,8 @@ type ResolveBuildTemplatesResponse struct {
 	JSON200 *IBuildSet
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -4090,6 +3290,11 @@ func (r ResolveBuildTemplatesResponse) GetJSON200() *IBuildSet {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r ResolveBuildTemplatesResponse) GetJSON401() *Unauthorized {
 	return r.JSON401
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r ResolveBuildTemplatesResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -4126,11 +3331,18 @@ type DeleteBuildSetResponse struct {
 	HTTPResponse *http.Response
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r DeleteBuildSetResponse) GetJSON401() *Unauthorized {
 	return r.JSON401
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r DeleteBuildSetResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -4217,68 +3429,6 @@ func (r GetBuildSetResponse) ContentType() string {
 	return ""
 }
 
-type AddBuildLabelsResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *IBuild
-	// JSON400 the response for an HTTP 400 `application/json` response
-	JSON400 *InvalidRequest
-	// JSON401 the response for an HTTP 401 `application/json` response
-	JSON401 *Unauthorized
-	// JSON404 the response for an HTTP 404 `application/json` response
-	JSON404 *NotFound
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r AddBuildLabelsResponse) GetJSON200() *IBuild {
-	return r.JSON200
-}
-
-// GetJSON400 returns the response for an HTTP 400 `application/json` response
-func (r AddBuildLabelsResponse) GetJSON400() *InvalidRequest {
-	return r.JSON400
-}
-
-// GetJSON401 returns the response for an HTTP 401 `application/json` response
-func (r AddBuildLabelsResponse) GetJSON401() *Unauthorized {
-	return r.JSON401
-}
-
-// GetJSON404 returns the response for an HTTP 404 `application/json` response
-func (r AddBuildLabelsResponse) GetJSON404() *NotFound {
-	return r.JSON404
-}
-
-// GetBody returns the raw response body bytes
-func (r AddBuildLabelsResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r AddBuildLabelsResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r AddBuildLabelsResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r AddBuildLabelsResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
 type CreateBuildResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -4288,6 +3438,8 @@ type CreateBuildResponse struct {
 	JSON400 *InvalidRequest
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -4303,6 +3455,11 @@ func (r CreateBuildResponse) GetJSON400() *InvalidRequest {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r CreateBuildResponse) GetJSON401() *Unauthorized {
 	return r.JSON401
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r CreateBuildResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -4334,6 +3491,75 @@ func (r CreateBuildResponse) ContentType() string {
 	return ""
 }
 
+type MergeBuildDataResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *IBuild
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *InvalidRequest
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r MergeBuildDataResponse) GetJSON200() *IBuild {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r MergeBuildDataResponse) GetJSON400() *InvalidRequest {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r MergeBuildDataResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r MergeBuildDataResponse) GetJSON404() *NotFound {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r MergeBuildDataResponse) GetJSON409() *Conflict {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r MergeBuildDataResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MergeBuildDataResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MergeBuildDataResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MergeBuildDataResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type SearchBuildsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -4341,6 +3567,8 @@ type SearchBuildsResponse struct {
 	JSON200 *IBuildSearchResult
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -4351,6 +3579,11 @@ func (r SearchBuildsResponse) GetJSON200() *IBuildSearchResult {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r SearchBuildsResponse) GetJSON401() *Unauthorized {
 	return r.JSON401
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r SearchBuildsResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -4446,6 +3679,8 @@ type CreateDeploymentResponse struct {
 	JSON400 *InvalidRequest
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -4461,6 +3696,11 @@ func (r CreateDeploymentResponse) GetJSON400() *InvalidRequest {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r CreateDeploymentResponse) GetJSON401() *Unauthorized {
 	return r.JSON401
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r CreateDeploymentResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -4492,7 +3732,7 @@ func (r CreateDeploymentResponse) ContentType() string {
 	return ""
 }
 
-type AddLabelsToDeployedBuildsResponse struct {
+type MergeDataToDeployedBuildsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
@@ -4503,35 +3743,42 @@ type AddLabelsToDeployedBuildsResponse struct {
 	JSON401 *Unauthorized
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r AddLabelsToDeployedBuildsResponse) GetJSON200() *IDeployment {
+func (r MergeDataToDeployedBuildsResponse) GetJSON200() *IDeployment {
 	return r.JSON200
 }
 
 // GetJSON400 returns the response for an HTTP 400 `application/json` response
-func (r AddLabelsToDeployedBuildsResponse) GetJSON400() *InvalidRequest {
+func (r MergeDataToDeployedBuildsResponse) GetJSON400() *InvalidRequest {
 	return r.JSON400
 }
 
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
-func (r AddLabelsToDeployedBuildsResponse) GetJSON401() *Unauthorized {
+func (r MergeDataToDeployedBuildsResponse) GetJSON401() *Unauthorized {
 	return r.JSON401
 }
 
 // GetJSON404 returns the response for an HTTP 404 `application/json` response
-func (r AddLabelsToDeployedBuildsResponse) GetJSON404() *NotFound {
+func (r MergeDataToDeployedBuildsResponse) GetJSON404() *NotFound {
 	return r.JSON404
 }
 
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r MergeDataToDeployedBuildsResponse) GetJSON409() *Conflict {
+	return r.JSON409
+}
+
 // GetBody returns the raw response body bytes
-func (r AddLabelsToDeployedBuildsResponse) GetBody() []byte {
+func (r MergeDataToDeployedBuildsResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r AddLabelsToDeployedBuildsResponse) Status() string {
+func (r MergeDataToDeployedBuildsResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -4539,7 +3786,7 @@ func (r AddLabelsToDeployedBuildsResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r AddLabelsToDeployedBuildsResponse) StatusCode() int {
+func (r MergeDataToDeployedBuildsResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -4547,7 +3794,7 @@ func (r AddLabelsToDeployedBuildsResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r AddLabelsToDeployedBuildsResponse) ContentType() string {
+func (r MergeDataToDeployedBuildsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -4561,6 +3808,8 @@ type SearchDeploymentsResponse struct {
 	JSON200 *IDeploymentSearchResult
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -4571,6 +3820,11 @@ func (r SearchDeploymentsResponse) GetJSON200() *IDeploymentSearchResult {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r SearchDeploymentsResponse) GetJSON401() *Unauthorized {
 	return r.JSON401
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r SearchDeploymentsResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -4657,349 +3911,6 @@ func (r CurrentDeploymentResponse) ContentType() string {
 	return ""
 }
 
-type ListLabelDefinitionsResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *[]ILabelDefinition
-	// JSON401 the response for an HTTP 401 `application/json` response
-	JSON401 *Unauthorized
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ListLabelDefinitionsResponse) GetJSON200() *[]ILabelDefinition {
-	return r.JSON200
-}
-
-// GetJSON401 returns the response for an HTTP 401 `application/json` response
-func (r ListLabelDefinitionsResponse) GetJSON401() *Unauthorized {
-	return r.JSON401
-}
-
-// GetBody returns the raw response body bytes
-func (r ListLabelDefinitionsResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r ListLabelDefinitionsResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r ListLabelDefinitionsResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r ListLabelDefinitionsResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type DeleteLabelDefinitionResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON401 the response for an HTTP 401 `application/json` response
-	JSON401 *Unauthorized
-}
-
-// GetJSON401 returns the response for an HTTP 401 `application/json` response
-func (r DeleteLabelDefinitionResponse) GetJSON401() *Unauthorized {
-	return r.JSON401
-}
-
-// GetBody returns the raw response body bytes
-func (r DeleteLabelDefinitionResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r DeleteLabelDefinitionResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r DeleteLabelDefinitionResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r DeleteLabelDefinitionResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type GetLabelDefinitionResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *ILabelDefinition
-	// JSON401 the response for an HTTP 401 `application/json` response
-	JSON401 *Unauthorized
-	// JSON404 the response for an HTTP 404 `application/json` response
-	JSON404 *NotFound
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetLabelDefinitionResponse) GetJSON200() *ILabelDefinition {
-	return r.JSON200
-}
-
-// GetJSON401 returns the response for an HTTP 401 `application/json` response
-func (r GetLabelDefinitionResponse) GetJSON401() *Unauthorized {
-	return r.JSON401
-}
-
-// GetJSON404 returns the response for an HTTP 404 `application/json` response
-func (r GetLabelDefinitionResponse) GetJSON404() *NotFound {
-	return r.JSON404
-}
-
-// GetBody returns the raw response body bytes
-func (r GetLabelDefinitionResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r GetLabelDefinitionResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r GetLabelDefinitionResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r GetLabelDefinitionResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type SaveLabelDefinitionResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *ILabelDefinitionChange
-	// JSON400 the response for an HTTP 400 `application/json` response
-	JSON400 *InvalidRequest
-	// JSON401 the response for an HTTP 401 `application/json` response
-	JSON401 *Unauthorized
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r SaveLabelDefinitionResponse) GetJSON200() *ILabelDefinitionChange {
-	return r.JSON200
-}
-
-// GetJSON400 returns the response for an HTTP 400 `application/json` response
-func (r SaveLabelDefinitionResponse) GetJSON400() *InvalidRequest {
-	return r.JSON400
-}
-
-// GetJSON401 returns the response for an HTTP 401 `application/json` response
-func (r SaveLabelDefinitionResponse) GetJSON401() *Unauthorized {
-	return r.JSON401
-}
-
-// GetBody returns the raw response body bytes
-func (r SaveLabelDefinitionResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r SaveLabelDefinitionResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r SaveLabelDefinitionResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r SaveLabelDefinitionResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type GetLabelSettingsResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *ILabelSettings
-	// JSON401 the response for an HTTP 401 `application/json` response
-	JSON401 *Unauthorized
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetLabelSettingsResponse) GetJSON200() *ILabelSettings {
-	return r.JSON200
-}
-
-// GetJSON401 returns the response for an HTTP 401 `application/json` response
-func (r GetLabelSettingsResponse) GetJSON401() *Unauthorized {
-	return r.JSON401
-}
-
-// GetBody returns the raw response body bytes
-func (r GetLabelSettingsResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r GetLabelSettingsResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r GetLabelSettingsResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r GetLabelSettingsResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type SaveLabelSettingsResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *ILabelSettings
-	// JSON401 the response for an HTTP 401 `application/json` response
-	JSON401 *Unauthorized
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r SaveLabelSettingsResponse) GetJSON200() *ILabelSettings {
-	return r.JSON200
-}
-
-// GetJSON401 returns the response for an HTTP 401 `application/json` response
-func (r SaveLabelSettingsResponse) GetJSON401() *Unauthorized {
-	return r.JSON401
-}
-
-// GetBody returns the raw response body bytes
-func (r SaveLabelSettingsResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r SaveLabelSettingsResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r SaveLabelSettingsResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r SaveLabelSettingsResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type ListLabelViolationsResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *[]ILabelViolation
-	// JSON401 the response for an HTTP 401 `application/json` response
-	JSON401 *Unauthorized
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ListLabelViolationsResponse) GetJSON200() *[]ILabelViolation {
-	return r.JSON200
-}
-
-// GetJSON401 returns the response for an HTTP 401 `application/json` response
-func (r ListLabelViolationsResponse) GetJSON401() *Unauthorized {
-	return r.JSON401
-}
-
-// GetBody returns the raw response body bytes
-func (r ListLabelViolationsResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r ListLabelViolationsResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r ListLabelViolationsResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r ListLabelViolationsResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
 type ListProjectsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -5057,6 +3968,8 @@ type ActivateProjectResponse struct {
 	JSON401 *Unauthorized
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -5072,6 +3985,11 @@ func (r ActivateProjectResponse) GetJSON401() *Unauthorized {
 // GetJSON404 returns the response for an HTTP 404 `application/json` response
 func (r ActivateProjectResponse) GetJSON404() *NotFound {
 	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r ActivateProjectResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -5112,6 +4030,8 @@ type ActivateBranchResponse struct {
 	JSON401 *Unauthorized
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -5127,6 +4047,11 @@ func (r ActivateBranchResponse) GetJSON401() *Unauthorized {
 // GetJSON404 returns the response for an HTTP 404 `application/json` response
 func (r ActivateBranchResponse) GetJSON404() *NotFound {
 	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r ActivateBranchResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -5167,6 +4092,8 @@ type DeactivateBranchResponse struct {
 	JSON401 *Unauthorized
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -5182,6 +4109,11 @@ func (r DeactivateBranchResponse) GetJSON401() *Unauthorized {
 // GetJSON404 returns the response for an HTTP 404 `application/json` response
 func (r DeactivateBranchResponse) GetJSON404() *NotFound {
 	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r DeactivateBranchResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -5222,6 +4154,8 @@ type DeactivateProjectResponse struct {
 	JSON401 *Unauthorized
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -5237,6 +4171,11 @@ func (r DeactivateProjectResponse) GetJSON401() *Unauthorized {
 // GetJSON404 returns the response for an HTTP 404 `application/json` response
 func (r DeactivateProjectResponse) GetJSON404() *NotFound {
 	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r DeactivateProjectResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -5373,6 +4312,8 @@ type UpdateServerResponse struct {
 	JSON401 *Unauthorized
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Conflict
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -5388,6 +4329,11 @@ func (r UpdateServerResponse) GetJSON401() *Unauthorized {
 // GetJSON404 returns the response for an HTTP 404 `application/json` response
 func (r UpdateServerResponse) GetJSON404() *NotFound {
 	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r UpdateServerResponse) GetJSON409() *Conflict {
+	return r.JSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -5557,7 +4503,7 @@ func (c *ClientWithResponses) ListBuildSetsWithResponse(ctx context.Context, req
 
 // SaveBuildSetWithBodyWithResponse Create or update a build-set template
 //
-// Without an `id` a new template is created; its name must be unique. With an `id` the existing template is updated and its build templates are replaced by the ones sent. When label validation is `STRICT`, fails if a template's label does not fit its label definition (a build could never carry it).
+// Without an `id` a new template is created; its name must be unique. With an `id` the existing template is updated and its build templates are replaced by the ones sent. The `data` of one build template may take at most 64 KiB of JSON; more is refused with `400`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -5572,7 +4518,7 @@ func (c *ClientWithResponses) SaveBuildSetWithBodyWithResponse(ctx context.Conte
 
 // SaveBuildSetWithResponse Create or update a build-set template
 //
-// Without an `id` a new template is created; its name must be unique. With an `id` the existing template is updated and its build templates are replaced by the ones sent. When label validation is `STRICT`, fails if a template's label does not fit its label definition (a build could never carry it).
+// Without an `id` a new template is created; its name must be unique. With an `id` the existing template is updated and its build templates are replaced by the ones sent. The `data` of one build template may take at most 64 KiB of JSON; more is refused with `400`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -5600,7 +4546,7 @@ func (c *ClientWithResponses) ListBuildSetNamesWithResponse(ctx context.Context,
 
 // ResolveBuildSetWithResponse Resolve a build-set template
 //
-// Returns, per project, the build each template of the build set selects: the pinned build number if set, else the latest build matching branch and labels. Templates that match no build are left out.
+// Returns, per project, the build each template of the build set selects: the pinned build number if set, else the latest build matching branch and `data`. Templates that match no build are left out.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -5671,39 +4617,9 @@ func (c *ClientWithResponses) GetBuildSetWithResponse(ctx context.Context, name 
 	return ParseGetBuildSetResponse(rsp)
 }
 
-// AddBuildLabelsWithBodyWithResponse Add labels to a build
-//
-// Attaches additional key/value labels to an existing build, e.g. once it has passed further testing. When label validation is `STRICT`, fails if a label does not fit its label definition.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /api/v1/builds/add-labels/{buildId} (the `AddBuildLabels` operationId).
-func (c *ClientWithResponses) AddBuildLabelsWithBodyWithResponse(ctx context.Context, buildId BuildId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddBuildLabelsResponse, error) {
-	rsp, err := c.AddBuildLabelsWithBody(ctx, buildId, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAddBuildLabelsResponse(rsp)
-}
-
-// AddBuildLabelsWithResponse Add labels to a build
-//
-// Attaches additional key/value labels to an existing build, e.g. once it has passed further testing. When label validation is `STRICT`, fails if a label does not fit its label definition.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /api/v1/builds/add-labels/{buildId} (the `AddBuildLabels` operationId).
-func (c *ClientWithResponses) AddBuildLabelsWithResponse(ctx context.Context, buildId BuildId, body AddBuildLabelsJSONRequestBody, reqEditors ...RequestEditorFn) (*AddBuildLabelsResponse, error) {
-	rsp, err := c.AddBuildLabels(ctx, buildId, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseAddBuildLabelsResponse(rsp)
-}
-
 // CreateBuildWithBodyWithResponse Register a build
 //
-// Records a finished build. Project and branch are created on the fly the first time a build for them arrives. The id in the request is ignored. Fails if a build with the same project, branch and build number already exists. When label validation is `STRICT`, fails if a label does not fit its label definition.
+// Records a finished build. Project and branch are created on the fly the first time a build for them arrives. The id in the request is ignored. Fails if a build with the same project, branch and build number already exists. `data` is optional and may take at most 64 KiB of JSON; more is refused with `400`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -5718,7 +4634,7 @@ func (c *ClientWithResponses) CreateBuildWithBodyWithResponse(ctx context.Contex
 
 // CreateBuildWithResponse Register a build
 //
-// Records a finished build. Project and branch are created on the fly the first time a build for them arrives. The id in the request is ignored. Fails if a build with the same project, branch and build number already exists. When label validation is `STRICT`, fails if a label does not fit its label definition.
+// Records a finished build. Project and branch are created on the fly the first time a build for them arrives. The id in the request is ignored. Fails if a build with the same project, branch and build number already exists. `data` is optional and may take at most 64 KiB of JSON; more is refused with `400`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -5731,9 +4647,39 @@ func (c *ClientWithResponses) CreateBuildWithResponse(ctx context.Context, body 
 	return ParseCreateBuildResponse(rsp)
 }
 
+// MergeBuildDataWithBodyWithResponse Merge data into a build
+//
+// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The merged `data` may take at most 64 KiB of JSON; more is refused with `400` and nothing changes. Returns the build. A merge that loses to a concurrent change of the same build is refused with `409` and stores nothing.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/builds/merge-data/{buildId} (the `MergeBuildData` operationId).
+func (c *ClientWithResponses) MergeBuildDataWithBodyWithResponse(ctx context.Context, buildId BuildId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MergeBuildDataResponse, error) {
+	rsp, err := c.MergeBuildDataWithBody(ctx, buildId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMergeBuildDataResponse(rsp)
+}
+
+// MergeBuildDataWithResponse Merge data into a build
+//
+// Merges the JSON object sent into the `data` of an existing build, e.g. once it has passed further testing: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The merged `data` may take at most 64 KiB of JSON; more is refused with `400` and nothing changes. Returns the build. A merge that loses to a concurrent change of the same build is refused with `409` and stores nothing.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/builds/merge-data/{buildId} (the `MergeBuildData` operationId).
+func (c *ClientWithResponses) MergeBuildDataWithResponse(ctx context.Context, buildId BuildId, body MergeBuildDataJSONRequestBody, reqEditors ...RequestEditorFn) (*MergeBuildDataResponse, error) {
+	rsp, err := c.MergeBuildData(ctx, buildId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMergeBuildDataResponse(rsp)
+}
+
 // SearchBuildsWithBodyWithResponse Search builds
 //
-// Pages through builds matching all given criteria; every criterion is optional, so `{}` returns the latest builds. `minBuildNumber`/`maxBuildNumber` are exclusive bounds. When `labels` are given, a build matches if it carries any of them (key and value must both match). Defaults: page 0, 10 per page, sorted by `buildNumber` descending.
+// Pages through builds matching all given criteria; every criterion is optional, so `{}` returns the latest builds. `minBuildNumber`/`maxBuildNumber` are exclusive bounds. When `data` is given, a build matches if its `data` contains all of it, at any depth. Defaults: page 0, 10 per page, sorted by `buildNumber` descending.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -5748,7 +4694,7 @@ func (c *ClientWithResponses) SearchBuildsWithBodyWithResponse(ctx context.Conte
 
 // SearchBuildsWithResponse Search builds
 //
-// Pages through builds matching all given criteria; every criterion is optional, so `{}` returns the latest builds. `minBuildNumber`/`maxBuildNumber` are exclusive bounds. When `labels` are given, a build matches if it carries any of them (key and value must both match). Defaults: page 0, 10 per page, sorted by `buildNumber` descending.
+// Pages through builds matching all given criteria; every criterion is optional, so `{}` returns the latest builds. `minBuildNumber`/`maxBuildNumber` are exclusive bounds. When `data` is given, a build matches if its `data` contains all of it, at any depth. Defaults: page 0, 10 per page, sorted by `buildNumber` descending.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -5763,7 +4709,7 @@ func (c *ClientWithResponses) SearchBuildsWithResponse(ctx context.Context, body
 
 // GetBuildWithResponse Get a build
 //
-// Returns a single build, including its labels.
+// Returns a single build, including its `data`.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -5778,7 +4724,7 @@ func (c *ClientWithResponses) GetBuildWithResponse(ctx context.Context, buildId 
 
 // CreateDeploymentWithBodyWithResponse Record a deployment
 //
-// Records that the given builds (referenced by `id`; other build fields are ignored) were deployed to `serverName` now. The server is created if it is not known yet. Build ids that do not exist are skipped. When label validation is `STRICT`, fails if a label does not fit its label definition.
+// Records that the given builds (referenced by `id`; other build fields are ignored) were deployed to `serverName` now. The server is created if it is not known yet. Build ids that do not exist are skipped. `data` is optional and may take at most 64 KiB of JSON; more is refused with `400`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -5793,7 +4739,7 @@ func (c *ClientWithResponses) CreateDeploymentWithBodyWithResponse(ctx context.C
 
 // CreateDeploymentWithResponse Record a deployment
 //
-// Records that the given builds (referenced by `id`; other build fields are ignored) were deployed to `serverName` now. The server is created if it is not known yet. Build ids that do not exist are skipped. When label validation is `STRICT`, fails if a label does not fit its label definition.
+// Records that the given builds (referenced by `id`; other build fields are ignored) were deployed to `serverName` now. The server is created if it is not known yet. Build ids that do not exist are skipped. `data` is optional and may take at most 64 KiB of JSON; more is refused with `400`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -5806,39 +4752,39 @@ func (c *ClientWithResponses) CreateDeploymentWithResponse(ctx context.Context, 
 	return ParseCreateDeploymentResponse(rsp)
 }
 
-// AddLabelsToDeployedBuildsWithBodyWithResponse Label all builds of a deployment
+// MergeDataToDeployedBuildsWithBodyWithResponse Merge data into all builds of a deployment
 //
-// Adds the labels to every build of the deployment, e.g. `qa=passed` after tests ran against it. When label validation is `STRICT`, fails if a label does not fit its label definition.
+// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The deployment's own `data` is unchanged. If the merged `data` of any build would take more than 64 KiB of JSON, the answer is `400` and no build changes. A merge that loses to a concurrent change of one of the builds is refused with `409` and stores nothing. Returns the deployment with its merged builds.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /api/v1/deployments/add-labels-to-builds/{deploymentId} (the `AddLabelsToDeployedBuilds` operationId).
-func (c *ClientWithResponses) AddLabelsToDeployedBuildsWithBodyWithResponse(ctx context.Context, deploymentId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddLabelsToDeployedBuildsResponse, error) {
-	rsp, err := c.AddLabelsToDeployedBuildsWithBody(ctx, deploymentId, contentType, body, reqEditors...)
+// Corresponds with POST /api/v1/deployments/merge-data-to-builds/{deploymentId} (the `MergeDataToDeployedBuilds` operationId).
+func (c *ClientWithResponses) MergeDataToDeployedBuildsWithBodyWithResponse(ctx context.Context, deploymentId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MergeDataToDeployedBuildsResponse, error) {
+	rsp, err := c.MergeDataToDeployedBuildsWithBody(ctx, deploymentId, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseAddLabelsToDeployedBuildsResponse(rsp)
+	return ParseMergeDataToDeployedBuildsResponse(rsp)
 }
 
-// AddLabelsToDeployedBuildsWithResponse Label all builds of a deployment
+// MergeDataToDeployedBuildsWithResponse Merge data into all builds of a deployment
 //
-// Adds the labels to every build of the deployment, e.g. `qa=passed` after tests ran against it. When label validation is `STRICT`, fails if a label does not fit its label definition.
+// Merges the JSON object sent into the `data` of every build of the deployment, e.g. `qa: passed` after tests ran against it: keys sent overwrite, nested objects merge, other keys stay. A `null` sent is stored as `null` (it does not delete the key); an array or a value of another type replaces what was there. The deployment's own `data` is unchanged. If the merged `data` of any build would take more than 64 KiB of JSON, the answer is `400` and no build changes. A merge that loses to a concurrent change of one of the builds is refused with `409` and stores nothing. Returns the deployment with its merged builds.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /api/v1/deployments/add-labels-to-builds/{deploymentId} (the `AddLabelsToDeployedBuilds` operationId).
-func (c *ClientWithResponses) AddLabelsToDeployedBuildsWithResponse(ctx context.Context, deploymentId int64, body AddLabelsToDeployedBuildsJSONRequestBody, reqEditors ...RequestEditorFn) (*AddLabelsToDeployedBuildsResponse, error) {
-	rsp, err := c.AddLabelsToDeployedBuilds(ctx, deploymentId, body, reqEditors...)
+// Corresponds with POST /api/v1/deployments/merge-data-to-builds/{deploymentId} (the `MergeDataToDeployedBuilds` operationId).
+func (c *ClientWithResponses) MergeDataToDeployedBuildsWithResponse(ctx context.Context, deploymentId int64, body MergeDataToDeployedBuildsJSONRequestBody, reqEditors ...RequestEditorFn) (*MergeDataToDeployedBuildsResponse, error) {
+	rsp, err := c.MergeDataToDeployedBuilds(ctx, deploymentId, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseAddLabelsToDeployedBuildsResponse(rsp)
+	return ParseMergeDataToDeployedBuildsResponse(rsp)
 }
 
 // SearchDeploymentsWithBodyWithResponse Search deployments
 //
-// Pages through deployments, optionally of one server. Defaults: page 0, 10 per page, newest first.
+// Pages through deployments, optionally of one server and of those whose own `data` contains the given `data`: contains, at any depth, exact values (case-sensitive strings, types count; an array matches when the deployment's array contains its elements). Defaults: page 0, 10 per page, newest first.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -5853,7 +4799,7 @@ func (c *ClientWithResponses) SearchDeploymentsWithBodyWithResponse(ctx context.
 
 // SearchDeploymentsWithResponse Search deployments
 //
-// Pages through deployments, optionally of one server. Defaults: page 0, 10 per page, newest first.
+// Pages through deployments, optionally of one server and of those whose own `data` contains the given `data`: contains, at any depth, exact values (case-sensitive strings, types count; an array matches when the deployment's array contains its elements). Defaults: page 0, 10 per page, newest first.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -5879,139 +4825,6 @@ func (c *ClientWithResponses) CurrentDeploymentWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseCurrentDeploymentResponse(rsp)
-}
-
-// ListLabelDefinitionsWithResponse List label definitions
-//
-// All label definitions, ordered by key.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /api/v1/label-definitions (the `ListLabelDefinitions` operationId).
-func (c *ClientWithResponses) ListLabelDefinitionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListLabelDefinitionsResponse, error) {
-	rsp, err := c.ListLabelDefinitions(ctx, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListLabelDefinitionsResponse(rsp)
-}
-
-// DeleteLabelDefinitionWithResponse Delete a label definition
-//
-// Removes the definition only; labels with that key stay as they are. Does nothing if no definition exists for the key.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with DELETE /api/v1/label-definitions/{key} (the `DeleteLabelDefinition` operationId).
-func (c *ClientWithResponses) DeleteLabelDefinitionWithResponse(ctx context.Context, key LabelKey, reqEditors ...RequestEditorFn) (*DeleteLabelDefinitionResponse, error) {
-	rsp, err := c.DeleteLabelDefinition(ctx, key, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseDeleteLabelDefinitionResponse(rsp)
-}
-
-// GetLabelDefinitionWithResponse Get a label definition
-//
-// Keys are compared ignoring case.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /api/v1/label-definitions/{key} (the `GetLabelDefinition` operationId).
-func (c *ClientWithResponses) GetLabelDefinitionWithResponse(ctx context.Context, key LabelKey, reqEditors ...RequestEditorFn) (*GetLabelDefinitionResponse, error) {
-	rsp, err := c.GetLabelDefinition(ctx, key, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetLabelDefinitionResponse(rsp)
-}
-
-// SaveLabelDefinitionWithBodyWithResponse Create or replace a label definition
-//
-// Creates the definition of the label key, or replaces it if one exists (keys are compared ignoring case). The key is taken from the path; a `key` in the body is ignored. Fails if the definition is inconsistent, e.g. an `ENUM` without `allowedValues`, an invalid `pattern`, or a `valueStyles` entry for a value the definition does not allow. Existing labels are never changed; the response lists the stored labels that do not fit the new definition. With `dryRun` nothing is saved, so the effect of a change can be checked first.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /api/v1/label-definitions/{key} (the `SaveLabelDefinition` operationId).
-func (c *ClientWithResponses) SaveLabelDefinitionWithBodyWithResponse(ctx context.Context, key LabelKey, params *SaveLabelDefinitionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SaveLabelDefinitionResponse, error) {
-	rsp, err := c.SaveLabelDefinitionWithBody(ctx, key, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSaveLabelDefinitionResponse(rsp)
-}
-
-// SaveLabelDefinitionWithResponse Create or replace a label definition
-//
-// Creates the definition of the label key, or replaces it if one exists (keys are compared ignoring case). The key is taken from the path; a `key` in the body is ignored. Fails if the definition is inconsistent, e.g. an `ENUM` without `allowedValues`, an invalid `pattern`, or a `valueStyles` entry for a value the definition does not allow. Existing labels are never changed; the response lists the stored labels that do not fit the new definition. With `dryRun` nothing is saved, so the effect of a change can be checked first.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /api/v1/label-definitions/{key} (the `SaveLabelDefinition` operationId).
-func (c *ClientWithResponses) SaveLabelDefinitionWithResponse(ctx context.Context, key LabelKey, params *SaveLabelDefinitionParams, body SaveLabelDefinitionJSONRequestBody, reqEditors ...RequestEditorFn) (*SaveLabelDefinitionResponse, error) {
-	rsp, err := c.SaveLabelDefinition(ctx, key, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSaveLabelDefinitionResponse(rsp)
-}
-
-// GetLabelSettingsWithResponse Get the label settings
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /api/v1/label-settings (the `GetLabelSettings` operationId).
-func (c *ClientWithResponses) GetLabelSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetLabelSettingsResponse, error) {
-	rsp, err := c.GetLabelSettings(ctx, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetLabelSettingsResponse(rsp)
-}
-
-// SaveLabelSettingsWithBodyWithResponse Change the label settings
-//
-// Switching to `STRICT` does not touch stored labels; check `label-violations` first.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /api/v1/label-settings (the `SaveLabelSettings` operationId).
-func (c *ClientWithResponses) SaveLabelSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SaveLabelSettingsResponse, error) {
-	rsp, err := c.SaveLabelSettingsWithBody(ctx, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSaveLabelSettingsResponse(rsp)
-}
-
-// SaveLabelSettingsWithResponse Change the label settings
-//
-// Switching to `STRICT` does not touch stored labels; check `label-violations` first.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with PUT /api/v1/label-settings (the `SaveLabelSettings` operationId).
-func (c *ClientWithResponses) SaveLabelSettingsWithResponse(ctx context.Context, body SaveLabelSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*SaveLabelSettingsResponse, error) {
-	rsp, err := c.SaveLabelSettings(ctx, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSaveLabelSettingsResponse(rsp)
-}
-
-// ListLabelViolationsWithResponse Stored labels that do not fit their definition
-//
-// Conformance report over all label definitions: every stored build and deployment label whose key has a definition but whose value does not fit it, or that sits on an entity the definition is not meant for. Values that differ only in case are counted together. Labels without a definition are never listed. Use it before switching label validation to `STRICT`.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with GET /api/v1/label-violations (the `ListLabelViolations` operationId).
-func (c *ClientWithResponses) ListLabelViolationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListLabelViolationsResponse, error) {
-	rsp, err := c.ListLabelViolations(ctx, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListLabelViolationsResponse(rsp)
 }
 
 // ListProjectsWithResponse List projects
@@ -6081,9 +4894,9 @@ func (c *ClientWithResponses) DeactivateProjectWithResponse(ctx context.Context,
 	return ParseDeactivateProjectResponse(rsp)
 }
 
-// GetSearchDataWithResponse Known projects, branches, label keys and label definitions
+// GetSearchDataWithResponse Known projects and branches
 //
-// Active projects with their branch names, every label key used on any build, and all label definitions, e.g. to offer typed label filters.
+// Active projects with their branch names, e.g. to offer them as filters.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -6139,7 +4952,7 @@ func (c *ClientWithResponses) UpdateServerWithResponse(ctx context.Context, body
 	return ParseUpdateServerResponse(rsp)
 }
 
-// GetStatsWithResponse Counts of projects, branches, builds and labels
+// GetStatsWithResponse Counts of projects, branches and builds
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -6213,6 +5026,13 @@ func ParseNextBuildNumberResponse(rsp *http.Response) (*NextBuildNumberResponse,
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	}
 
 	return response, nil
@@ -6245,6 +5065,13 @@ func ParseSetBuildNumberResponse(rsp *http.Response) (*SetBuildNumberResponse, e
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 
@@ -6318,6 +5145,13 @@ func ParseSaveBuildSetResponse(rsp *http.Response) (*SaveBuildSetResponse, error
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 
@@ -6425,6 +5259,13 @@ func ParseResolveBuildTemplatesResponse(rsp *http.Response) (*ResolveBuildTempla
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	}
 
 	return response, nil
@@ -6454,6 +5295,13 @@ func ParseDeleteBuildSetResponse(rsp *http.Response) (*DeleteBuildSetResponse, e
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	}
 
 	return response, nil
@@ -6479,53 +5327,6 @@ func ParseGetBuildSetResponse(rsp *http.Response) (*GetBuildSetResponse, error) 
 			return nil, err
 		}
 		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest Unauthorized
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON401 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest NotFound
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON404 = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseAddBuildLabelsResponse parses an HTTP response from a AddBuildLabelsWithResponse call
-func ParseAddBuildLabelsResponse(rsp *http.Response) (*AddBuildLabelsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &AddBuildLabelsResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest IBuild
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
-		var dest InvalidRequest
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest Unauthorized
@@ -6581,6 +5382,67 @@ func ParseCreateBuildResponse(rsp *http.Response) (*CreateBuildResponse, error) 
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMergeBuildDataResponse parses an HTTP response from a MergeBuildDataWithResponse call
+func ParseMergeBuildDataResponse(rsp *http.Response) (*MergeBuildDataResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MergeBuildDataResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest IBuild
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest InvalidRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	}
 
 	return response, nil
@@ -6613,6 +5475,13 @@ func ParseSearchBuildsResponse(rsp *http.Response) (*SearchBuildsResponse, error
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 
@@ -6694,20 +5563,27 @@ func ParseCreateDeploymentResponse(rsp *http.Response) (*CreateDeploymentRespons
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	}
 
 	return response, nil
 }
 
-// ParseAddLabelsToDeployedBuildsResponse parses an HTTP response from a AddLabelsToDeployedBuildsWithResponse call
-func ParseAddLabelsToDeployedBuildsResponse(rsp *http.Response) (*AddLabelsToDeployedBuildsResponse, error) {
+// ParseMergeDataToDeployedBuildsResponse parses an HTTP response from a MergeDataToDeployedBuildsWithResponse call
+func ParseMergeDataToDeployedBuildsResponse(rsp *http.Response) (*MergeDataToDeployedBuildsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &AddLabelsToDeployedBuildsResponse{
+	response := &MergeDataToDeployedBuildsResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -6741,6 +5617,13 @@ func ParseAddLabelsToDeployedBuildsResponse(rsp *http.Response) (*AddLabelsToDep
 		}
 		response.JSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	}
 
 	return response, nil
@@ -6773,6 +5656,13 @@ func ParseSearchDeploymentsResponse(rsp *http.Response) (*SearchDeploymentsRespo
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 
@@ -6813,247 +5703,6 @@ func ParseCurrentDeploymentResponse(rsp *http.Response) (*CurrentDeploymentRespo
 			return nil, err
 		}
 		response.JSON404 = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseListLabelDefinitionsResponse parses an HTTP response from a ListLabelDefinitionsWithResponse call
-func ParseListLabelDefinitionsResponse(rsp *http.Response) (*ListLabelDefinitionsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &ListLabelDefinitionsResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest []ILabelDefinition
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest Unauthorized
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON401 = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseDeleteLabelDefinitionResponse parses an HTTP response from a DeleteLabelDefinitionWithResponse call
-func ParseDeleteLabelDefinitionResponse(rsp *http.Response) (*DeleteLabelDefinitionResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &DeleteLabelDefinitionResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case rsp.StatusCode == 200:
-		break // No content-type
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest Unauthorized
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON401 = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseGetLabelDefinitionResponse parses an HTTP response from a GetLabelDefinitionWithResponse call
-func ParseGetLabelDefinitionResponse(rsp *http.Response) (*GetLabelDefinitionResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &GetLabelDefinitionResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest ILabelDefinition
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest Unauthorized
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON401 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest NotFound
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON404 = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseSaveLabelDefinitionResponse parses an HTTP response from a SaveLabelDefinitionWithResponse call
-func ParseSaveLabelDefinitionResponse(rsp *http.Response) (*SaveLabelDefinitionResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &SaveLabelDefinitionResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest ILabelDefinitionChange
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
-		var dest InvalidRequest
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON400 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest Unauthorized
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON401 = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseGetLabelSettingsResponse parses an HTTP response from a GetLabelSettingsWithResponse call
-func ParseGetLabelSettingsResponse(rsp *http.Response) (*GetLabelSettingsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &GetLabelSettingsResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest ILabelSettings
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest Unauthorized
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON401 = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseSaveLabelSettingsResponse parses an HTTP response from a SaveLabelSettingsWithResponse call
-func ParseSaveLabelSettingsResponse(rsp *http.Response) (*SaveLabelSettingsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &SaveLabelSettingsResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest ILabelSettings
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest Unauthorized
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON401 = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseListLabelViolationsResponse parses an HTTP response from a ListLabelViolationsWithResponse call
-func ParseListLabelViolationsResponse(rsp *http.Response) (*ListLabelViolationsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &ListLabelViolationsResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest []ILabelViolation
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest Unauthorized
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON401 = &dest
 
 	}
 
@@ -7128,6 +5777,13 @@ func ParseActivateProjectResponse(rsp *http.Response) (*ActivateProjectResponse,
 		}
 		response.JSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	}
 
 	return response, nil
@@ -7167,6 +5823,13 @@ func ParseActivateBranchResponse(rsp *http.Response) (*ActivateBranchResponse, e
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 
@@ -7208,6 +5871,13 @@ func ParseDeactivateBranchResponse(rsp *http.Response) (*DeactivateBranchRespons
 		}
 		response.JSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
 	}
 
 	return response, nil
@@ -7247,6 +5917,13 @@ func ParseDeactivateProjectResponse(rsp *http.Response) (*DeactivateProjectRespo
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 
@@ -7353,6 +6030,13 @@ func ParseUpdateServerResponse(rsp *http.Response) (*UpdateServerResponse, error
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 
