@@ -73,7 +73,8 @@ func newBuildRegisterCommand(o *options) *cobra.Command {
 			"The build number is drawn beforehand: N=$(bruh build-number next --project backend --branch main).\n" +
 			"A build with the same project, branch and number already registered is refused (exit code 1).\n\n" +
 			"The data is free-form JSON, e.g. the git commit or the Docker image, given one way: --data key=value (repeatable,\n" +
-			"flat strings), --data-json with one JSON object, or --data-file with a JSON object (- for standard input).\n" +
+			"string values; a dot in the key nests, git.sha=x is {\"git\":{\"sha\":\"x\"}}), --data-json with one JSON object\n" +
+			"(typed values, keys with a dot), or --data-file with a JSON object (- for standard input).\n" +
 			"Instead of the flags, --file takes an IBuild as JSON (- for standard input); the file and the flags can't be combined.",
 		Example: "  bruh build register --project backend --branch main --build-number \"$N\" --data git-sha=\"$CI_COMMIT_SHA\"\n" +
 			"  bruh build register --project backend --branch main --build-number \"$N\" --data-json '{\"tests\":{\"passed\":120}}'\n" +
@@ -132,7 +133,8 @@ func newBuildMergeDataCommand(o *options) *cobra.Command {
 			"Choose the build by --id, or by --project, --branch and --build-number (exactly one of the two); the second\n" +
 			"is looked up first and exits with code 1 if there is no such build.\n" +
 			"It prints the id of the build; with -o json it prints the updated build.\n\n" +
-			"The data is given one way: --data key=value (repeatable, flat strings, each key once), --data-json with one\n" +
+			"The data is given one way: --data key=value (repeatable, string values, each key once; a dot in\n" +
+			"the key nests, git.sha=x is {\"git\":{\"sha\":\"x\"}}), --data-json with one\n" +
 			"JSON object, or --data-file with a JSON object (- for standard input).",
 		Example: "  bruh build merge-data --project backend --branch main --build-number \"$N\" --data qa=passed\n" +
 			"  bruh build merge-data --id 42 --data qa=passed --data docker-image=backend:42\n" +
@@ -216,8 +218,9 @@ func newBuildSearchCommand(o *options) *cobra.Command {
 			"project, branch, build number and id, separated by tabs; with -o json, a JSON array of the builds.\n" +
 			"Nothing found prints nothing (an empty array with -o json) and exits with code 0.\n\n" +
 			"The data filter matches builds whose data contains ALL of it, at any depth, with exact values (case-sensitive\n" +
-			"strings, types count). Give it one way: --data key=value (repeatable, flat strings), --data-json with one JSON\n" +
-			"object (nested too), or --data-file with a JSON object (- for standard input).\n" +
+			"strings, types count). Give it one way: --data key=value (repeatable, string values; a dot in the key nests,\n" +
+			"git.sha=x matches {\"git\":{\"sha\":\"x\"}}), --data-json with one JSON\n" +
+			"object (typed values too), or --data-file with a JSON object (- for standard input).\n" +
 			"--from and --to are inclusive. --limit (default 10) caps the number of builds, --all prints every match.\n" +
 			"So --limit 1 --data qa=passed finds the latest build with that data.\n\n" +
 			"Instead of the flags, --file takes an IBuildSearch as JSON (- for standard input), and its page and\n" +

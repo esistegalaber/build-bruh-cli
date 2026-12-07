@@ -15,7 +15,7 @@ const templateDataPrefix = "data."
 
 // parseTemplateFlag turns one --template value, "project=<p>,branch=<b>[,build-number=<n>][,data.<key>=<value>...]",
 // into an IBuildTemplate. It splits at the commas, then each field at its first "=", so a value may hold an "=".
-// Any problem is a usage error.
+// A dot in a data key nests, as in --data (see setDataPath). Any problem is a usage error.
 func parseTemplateFlag(commandPath, value string) (api.IBuildTemplate, error) {
 	bad := func(format string, args ...any) (api.IBuildTemplate, error) {
 		return api.IBuildTemplate{}, usageError(commandPath, "invalid --template %q: %s", value, fmt.Sprintf(format, args...))
@@ -34,10 +34,7 @@ func parseTemplateFlag(commandPath, value string) (api.IBuildTemplate, error) {
 		case key == "":
 			return bad("%q has no key", field)
 		}
-		if seen[key] {
-			if strings.HasPrefix(key, templateDataPrefix) {
-				return bad("duplicate data key %q", strings.TrimPrefix(key, templateDataPrefix))
-			}
+		if seen[key] && !strings.HasPrefix(key, templateDataPrefix) {
 			return bad("duplicate field %q", key)
 		}
 		seen[key] = true
@@ -57,7 +54,9 @@ func parseTemplateFlag(commandPath, value string) (api.IBuildTemplate, error) {
 			if dataKey == "" {
 				return bad("%q has an empty data key", field)
 			}
-			data[dataKey] = val
+			if err := setDataPath(data, dataKey, val); err != nil {
+				return bad("data %s", err)
+			}
 		default:
 			return bad("unknown field %q (use project, branch, build-number or data.<key>)", key)
 		}

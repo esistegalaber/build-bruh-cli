@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 
@@ -23,13 +24,13 @@ var dataFlagNames = []string{"data", "data-json", "data-file"}
 
 // add registers the three flags on cmd. what says what the data is for in the help, e.g. "of the build".
 func (d *dataFlags) add(cmd *cobra.Command, what string) {
-	cmd.Flags().StringArrayVar(&d.pairs, "data", nil, "data "+what+" as key=value, split at the first '='; repeatable, each key once")
-	cmd.Flags().StringVar(&d.jsonObject, "data-json", "", "data "+what+" as one JSON object, keeping its types and nesting")
+	cmd.Flags().StringArrayVar(&d.pairs, "data", nil, "data "+what+" as key=value, split at the first '='; a dot in the key nests (git.sha=x is {\"git\":{\"sha\":\"x\"}}); repeatable, each key once")
+	cmd.Flags().StringVar(&d.jsonObject, "data-json", "", "data "+what+" as one JSON object, keeping its types and nesting (for typed values or keys with a dot)")
 	cmd.Flags().StringVar(&d.file, "data-file", "", "data "+what+" as a JSON object, from this file or - for standard input")
 }
 
 // parse returns the data the flags give, or nil if none of them was given. More than one of the flags, a JSON value
-// that isn't an object, invalid JSON, a pair without '=' or with an empty key and a repeated key are usage errors.
+// that isn't an object, invalid JSON, a pair without '=' or with an empty key or segment, a repeated key and a key that is both a value and an object are usage errors.
 func (d *dataFlags) parse(cmd *cobra.Command) (map[string]any, error) {
 	var given []string
 	for _, name := range dataFlagNames {
@@ -54,8 +55,44 @@ func (d *dataFlags) parse(cmd *cobra.Command) (map[string]any, error) {
 	return nil, nil
 }
 
-// dataFromPairs turns key=value pairs into flat string data. It splits at the first '=', so a value may contain '='
-// and a key is taken literally, dots included.
+// setDataPath stores value in data under key, where a dot in the key is a path: "git.sha" sets "sha" in the object
+// "git". Values stay strings. A path given twice, a path that is both a value and an object (in either order) and an
+// empty segment (".a", "a.", "a..b") are errors; the message starts with the key and is one line, for the caller to
+// put after the flag it belongs to.
+func setDataPath(data map[string]any, key, value string) error {
+	segments := strings.Split(key, ".")
+	for _, segment := range segments {
+		if segment == "" {
+			return fmt.Errorf("key %q has an empty segment: write names between the dots", key)
+		}
+	}
+	object := data
+	for i, segment := range segments[:len(segments)-1] {
+		switch next := object[segment].(type) {
+		case nil:
+			child := map[string]any{}
+			object[segment] = child
+			object = child
+		case map[string]any:
+			object = next
+		default:
+			return fmt.Errorf("key %q: %q is both a value and an object", key, strings.Join(segments[:i+1], "."))
+		}
+	}
+	last := segments[len(segments)-1]
+	switch object[last].(type) {
+	case nil:
+		object[last] = value
+		return nil
+	case map[string]any:
+		return fmt.Errorf("key %q: %q is both a value and an object", key, key)
+	default:
+		return fmt.Errorf("key %q is given more than once: the data holds one value per key", key)
+	}
+}
+
+// dataFromPairs turns key=value pairs into data, nesting dotted keys (see setDataPath). It splits at the first '=',
+// so a value may contain '='.
 func dataFromPairs(cmd *cobra.Command, pairs []string) (map[string]any, error) {
 	data := make(map[string]any, len(pairs))
 	for _, pair := range pairs {
@@ -66,10 +103,9 @@ func dataFromPairs(cmd *cobra.Command, pairs []string) (map[string]any, error) {
 		case key == "":
 			return nil, usageError(cmd.CommandPath(), "invalid --data %q: the key must not be empty", pair)
 		}
-		if _, dup := data[key]; dup {
-			return nil, usageError(cmd.CommandPath(), "--data %q is given more than once: the data holds one value per key", key)
+		if err := setDataPath(data, key, value); err != nil {
+			return nil, usageError(cmd.CommandPath(), "invalid --data %q: %s", pair, err)
 		}
-		data[key] = value
 	}
 	return data, nil
 }

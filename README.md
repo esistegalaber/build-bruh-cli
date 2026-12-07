@@ -103,10 +103,12 @@ not affected.
 A pipeline registers a build under a number it has drawn, merges data into it as it passes checks and looks builds up.
 A build's `data` is a free JSON object (the git commit, the Docker image, test results). It is given one way per call:
 
-- `--data key=value`, repeatable: flat strings. It splits at the first `=` (a value may contain `=`), the key is taken
-  literally (`git.sha=x` is the key `"git.sha"`), and a key given twice exits `2`. Nothing needs quoting JSON in bash,
-  `cmd` or PowerShell.
-- `--data-json '{"tests":{"passed":120},"ok":true}'`: one JSON object, with its types and nesting.
+- `--data key=value`, repeatable: string values. It splits at the first `=` (a value may contain `=`), and a dot in
+  the key is a path: `--data git.sha=x --data git.committer=y` sends `{"git":{"sha":"x","committer":"y"}}`. A key given
+  twice, a key that is both a value and an object (`a=x` with `a.b=y`) and an empty segment (`.a`, `a.`, `a..b`) exit
+  `2`. Nothing needs quoting JSON in bash, `cmd` or PowerShell.
+- `--data-json '{"tests":{"passed":120},"ok":true}'`: one JSON object, with its types and nesting. Typed values and
+  keys with a literal dot go this way (or through `--data-file`).
 - `--data-file <path>`, or `--data-file -` for standard input: a JSON object from a file.
 
 More than one of the three, a JSON value that isn't an object, invalid JSON, a pair without `=` or with an empty key
@@ -169,8 +171,9 @@ bruh build-set verify \
 - **Templates:** a `--template` is `project=<p>,branch=<b>[,build-number=<n>][,data.<key>=<value>...]`, split at the
   commas, then each field at its first `=`, so a data value may contain `=`. `project` and `branch` are required;
   `build-number` pins a build, otherwise the latest build of the branch whose data contains all the `data.` fields is
-  selected. An unknown key (`label.<key>` too), a missing field or a repeated data key exits `2`. The data is flat
-  strings; typed or nested data goes through `--file`.
+  selected. An unknown key (`label.<key>` too), a missing field, a repeated data key, a data key that is both a
+  value and an object or one with an empty segment exits `2`. The data values are strings, and a dot in a data key nests
+  (`data.git.sha=x` selects `{"git":{"sha":"x"}}`); typed values and keys with a literal dot go through `--file`.
 - **No commas in values:** `--template` can't carry a comma in a value. For that, `--file <path>` (`--file -` reads
   stdin) takes a JSON list of the API's `IBuildTemplate` instead of `--template`; giving both exits `2`.
   The file is `[{"project": "backend", "branch": "main", "data": {"note": "a,b", "tests": {"passed": 120}}}]`.
@@ -214,7 +217,7 @@ bruh deployment merge-data --url https://bruh.example.com --id "$D" --data qa=pa
 - **The API skips a build id it doesn't know**, and still records the deployment. `record` names each skipped id on
   stderr (`bruh: warning: build 13 not found, not recorded`) and exits `0`; with `--require-all` it prints
   `bruh: build 13 not found, not recorded` for each and exits `1`, with nothing on stdout. Either way the deployment is recorded.
-- The data flags work as for builds (see Builds): `--data` (repeatable, a key once), `--data-json`, `--data-file`, one
+- The data flags work as for builds (see Builds): `--data` (repeatable, a key once, dots nest), `--data-json`, `--data-file`, one
   way per call. `merge-data` merges into the data of every build of the deployment.
 - `record --file` takes the whole deployment as JSON (`serverName`, `builds`, `data`) instead of the flags; it can't be
   combined with them (the data flags included). `--file -` reads stdin. `merge-data` has no `--file`.

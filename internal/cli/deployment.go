@@ -69,8 +69,8 @@ func newDeploymentRecordCommand(o *options) *cobra.Command {
 			"The builds are given by their ids: --build-id (repeatable) and --builds-from, which reads a JSON array of builds\n" +
 			"(the -o json output of 'bruh build search' or 'bruh build-set resolve') or an object with \"builds\" (the -o json\n" +
 			"output of 'bruh deployment current'), from a file or from stdin with -. Both are combined, without duplicates.\n" +
-			"The data of the deployment itself (e.g. who triggered it) is given one way: --data key=value (repeatable, flat\n" +
-			"strings), --data-json with one JSON object, or --data-file with a JSON object (- for standard input).\n" +
+			"The data of the deployment itself (e.g. who triggered it) is given one way: --data key=value (repeatable, string\n" +
+			"values; a dot in the key nests, git.sha=x is {\"git\":{\"sha\":\"x\"}}), --data-json with one JSON object, or --data-file with a JSON object (- for standard input).\n" +
 			"'bruh deployment merge-data' puts data into its builds.\n" +
 			"--file takes a whole deployment as JSON (serverName, builds, data) instead of those flags.\n\n" +
 			"The API skips a build id it doesn't know. The deployment is recorded either way; bruh names each skipped id\n" +
@@ -225,8 +225,8 @@ func newDeploymentMergeDataCommand(o *options) *cobra.Command {
 		Long: "Merge data into every build of a deployment, e.g. qa=passed once the tests ran against it, and print\n" +
 			"the deployment's id. Keys sent overwrite, nested objects merge, other keys stay.\n" +
 			"The deployment is chosen by --id, or by --server for that server's current deployment; give exactly one\n" +
-			"of the two. The data is given one way: --data key=value (repeatable, flat strings, each key once),\n" +
-			"--data-json with one JSON object, or --data-file with a JSON object (- for standard input).\n" +
+			"of the two. The data is given one way: --data key=value (repeatable, string values, each key once; a dot in the\n" +
+			"key nests, git.sha=x is {\"git\":{\"sha\":\"x\"}}), --data-json with one JSON object, or --data-file with a JSON object (- for standard input).\n" +
 			"It changes the builds; 'bruh deployment record --data' sets the data of the deployment itself.",
 		Example: "  bruh deployment merge-data --server staging-01 --data qa=passed\n" +
 			"  bruh deployment merge-data --id \"$D\" --data qa=passed --data suite=smoke\n" +
