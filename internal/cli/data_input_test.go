@@ -54,14 +54,14 @@ func TestMergeDataWithAnEmptyObjectIsAUsageError(t *testing.T) {
 	assertUsageErrorWithoutRequest(t, []string{"build", "merge-data", "--id", "4"}, []string{"--data-json", "{}"})
 }
 
-// A key with dots is taken literally, and a value may contain '='.
-func TestDataPairsTakeTheKeyLiterallyAndSplitAtTheFirstEquals(t *testing.T) {
+// A dotted key is a path, and a value may contain '='.
+func TestDataPairsNestDottedKeysAndSplitAtTheFirstEquals(t *testing.T) {
 	srv, calls := route(t, func(call) (int, string) { return 200, mergedBuild })
 
 	code, _, stderr := bruh(t, "build", "merge-data", "--url", srv.URL, "--id", "4", "--data", "git.sha=a=b")
 
 	c := calls()
-	if code != 0 || len(c) != 1 || !jsonEqual(t, c[0].body, `{"git.sha":"a=b"}`) {
+	if code != 0 || len(c) != 1 || !jsonEqual(t, c[0].body, `{"git":{"sha":"a=b"}}`) {
 		t.Errorf("got code %d, stderr %q, calls %v", code, stderr, c)
 	}
 }
