@@ -15,4 +15,5 @@ Layout: `cmd/bruh/` holds only `main`; the command tree is in `internal/cli/`; t
 - **No cgo:** every target builds with `CGO_ENABLED=0`, so don't add a dependency that needs cgo. Keep dependencies few (no viper).
 - No Makefile, because Windows has no `make`: the `go` commands are the build.
 - **The Team's token** comes from `BRUH_TOKEN` or `--token-file` and is sent as a Bearer token by `options.connect`, so a command adds nothing. Never print it, and never take it as a flag value (it would leak into `ps` and CI logs). Integration tests get theirs from `itest.Token()`, which needs an API image with auth.
+- **Suppress a false positive only in the tool's ignore file** (`.semgrepignore`, `.gitleaksignore`, `.trivyignore`), each entry with a comment that says why. `govulncheck` has none: upgrade the module instead. CI's `security` job runs Semgrep, gitleaks, Trivy `fs` and `govulncheck` (README, "Security checks").
 - Environment variables start with `BRUH_`; a flag beats its variable.

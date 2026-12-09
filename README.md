@@ -251,6 +251,30 @@ without Go noticing. `BRUH_ITEST_API_IMAGE` (or the workflow's `api_tag`) tests 
 or a release, e.g. `ghcr.io/esistegalaber/build-bruh-api:1.2.3`. An image that exists locally (e.g. one built from a
 branch of the API) is used as it is, without a pull or a platform, when `BRUH_ITEST_API_IMAGE` names it.
 
+## Security checks
+
+Every push and PR runs four checks in the `security` job of `.github/workflows/build.yml`:
+
+| Check | What | Fails the run on |
+|---|---|---|
+| Semgrep CE | the code in `cmd/` and `internal/` (free rules `p/default` and `p/golang`), without the tests, the generated `*.gen.go` and `internal/itest/` | a finding of severity ERROR |
+| gitleaks | the commits of the run: a push's `before..after`, a PR's base to head, `origin/main` on a new branch; the checkout on hand-started runs | any secret |
+| Trivy `fs` | the Go modules that `go.mod` lists (`go.sum` is read too), test-only ones included; it doesn't look at the code | a HIGH or CRITICAL finding that has a fix |
+| `govulncheck` | the vulnerabilities in the Go vulnerability database that the code can call, in a module or in the standard library of the Go version in `go.mod` | any such vulnerability |
+
+Dependabot proposes updates for GitHub Actions and the Go modules (the `go` line of `go.mod` included).
+
+A false positive of Semgrep, gitleaks or Trivy is suppressed only through the tool's ignore file in the repo root (`.semgrepignore`, `.gitleaksignore`, `.trivyignore`), and every entry carries a comment that says why. `govulncheck` is the exception: the Go vulnerability database has no severities and `govulncheck` has no ignore file, so it fails on any vulnerability the code calls, and the fix is to upgrade the module (or the `go` line, for the standard library).
+
+Run a check locally, for example:
+
+```sh
+docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo
+go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+```
+
+The versions are pinned in `build.yml`; Dependabot doesn't update the scanners, so bump them by hand (here too).
+
 ## API contract
 
 `bruh` talks to the Build Bruh API through a client generated from the API's OpenAPI contract. The CLI keeps its
