@@ -253,22 +253,22 @@ branch of the API) is used as it is, without a pull or a platform, when `BRUH_IT
 
 ## Coverage gate
 
-`go test -race -coverprofile=coverage.out ./...` writes the coverage of the unit tests. On every push and PR, the `build` job converts it to Cobertura with [gocover-cobertura](https://github.com/boumenot/gocover-cobertura) and runs [diff-cover](https://github.com/Bachmann1234/diff_cover) on it. The run fails when **less than 80% of the changed lines** are covered. Only files in the report count: the tests and the generated `*.gen.go` (excluded by `--exclude`) don't, and a change without such lines passes. Integration tests don't feed the gate: a line that only they reach counts as uncovered and needs a unit test. The changed lines are those of the range the run covers: a push's `before..after`, `origin/main` on a new branch or when `before` is all zeros (or unknown), a PR's base to head. Tag and hand-started runs skip the gate. The figure and each file's uncovered lines are on the run's summary page, pass or fail.
+`go test -race -coverprofile=coverage.out ./...` writes the coverage of the unit tests. On every push and PR, the `build` job converts it to Cobertura with `go tool gocover-cobertura -ignore-gen-files` (a `tool` line in `go.mod`; the flag keeps the generated `*.gen.go` out of the report) and runs the Coverage gate stage, [diff-cover](https://github.com/Bachmann1234/diff_cover) on the result. The run fails when **less than 80% of the changed lines** are covered. Only files in the report count: the tests and the generated `*.gen.go` don't, and a change without such lines passes. Integration tests don't feed the gate: a line that only they reach counts as uncovered and needs a unit test. The changed lines are those of the range the run covers: a push's `before..after`, `origin/main` on a new branch or when `before` is all zeros (or unknown), a PR's base to head. Tag and hand-started runs skip the gate. The figure and each file's uncovered lines are on the run's summary page, pass or fail.
 
 Run it locally after the tests. diff-cover compares against the ref and counts the staged and unstaged changes of tracked files too, but leaves new untracked files out, so `git add` a new file first:
 
 ```sh
 go test -coverprofile=coverage.out ./...
-go run github.com/boumenot/gocover-cobertura@v1.5.0 < coverage.out > coverage.xml
-pipx run --spec diff-cover==12.0.0 diff-cover coverage.xml --exclude '*.gen.go' \
+go tool gocover-cobertura -ignore-gen-files < coverage.out > coverage.xml
+pipx run --spec diff-cover==12.0.0 diff-cover coverage.xml \
   --compare-branch origin/main --fail-under 80
 ```
 
-The versions are pinned in `build.yml`; Dependabot doesn't update them, so bump them by hand (here too).
+The stage sets the diff-cover version, which Dependabot doesn't update; use the same version here (the stage's README in [build-bruh-workflows](https://github.com/esistegalaber/build-bruh-workflows) names it). `gocover-cobertura` is bumped by Dependabot's `gomod` updates.
 
 ## Security checks
 
-Every push and PR runs four checks in the `security` job of `.github/workflows/build.yml`:
+Every push and PR runs these checks in CI. Semgrep and gitleaks run in the `security` job of `check.yml` (the Security stage), Trivy `fs` and `govulncheck` in its `build` job (the Dependency scan stage, and a local step, both after the tests; Trivy reads `go.mod` and `go.sum`, so it needs no build):
 
 | Check | What | Fails the run on |
 |---|---|---|
@@ -277,18 +277,27 @@ Every push and PR runs four checks in the `security` job of `.github/workflows/b
 | Trivy `fs` | the Go modules that `go.mod` lists (`go.sum` is read too), test-only ones included; it doesn't look at the code | a HIGH or CRITICAL finding that has a fix |
 | `govulncheck` | the vulnerabilities in the Go vulnerability database that the code can call, in a module or in the standard library of the Go version in `go.mod` | any such vulnerability |
 
-Dependabot proposes updates for GitHub Actions and the Go modules (the `go` line of `go.mod` included).
-
 A false positive of Semgrep, gitleaks or Trivy is suppressed only through the tool's ignore file in the repo root (`.semgrepignore`, `.gitleaksignore`, `.trivyignore`), and every entry carries a comment that says why. `govulncheck` is the exception: the Go vulnerability database has no severities and `govulncheck` has no ignore file, so it fails on any vulnerability the code calls, and the fix is to upgrade the module (or the `go` line, for the standard library).
 
 Run a check locally, for example:
 
 ```sh
-docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo
-go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+go tool govulncheck ./...
+docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo   # in a clone: a git worktree's .git file points outside the mount
 ```
 
-The versions are pinned in `build.yml`; Dependabot doesn't update the scanners, so bump them by hand (here too).
+The Go tools (`govulncheck`, `gocover-cobertura`, `oapi-codegen`) are `tool` lines in `go.mod`, so Dependabot's `gomod` updates bump them. The scanners' versions are set in the shared stages, not here.
+
+## CI
+
+CI is built from the shared stages of [build-bruh-workflows](https://github.com/esistegalaber/build-bruh-workflows) (its README lists each stage and its inputs), plus the Go steps only this repo needs: the generated-client check, golangci-lint, the tests, `govulncheck`, the cross-compile and the macOS and Windows tests. Every stage only calls this repo's own commands, so each build, test and check also runs locally without that repo. The stages are pinned to a release by its full commit SHA (`# vX.Y.Z` names the version); Dependabot's `github-actions` updates bump the pin. Because that repo is private, the `github-actions` entry in `.github/dependabot.yml` reads it through a `git` registry, with the Dependabot secret `BUILD_BRUH_WORKFLOWS_TOKEN` (Settings → Secrets and variables → Dependabot; not an Actions secret): a fine-grained token with Contents read-only on build-bruh-workflows only. When it expires, Dependabot's `github_actions` run fails with "Either the repo doesn't exist, or Dependabot doesn't have access to it" and bumps nothing: create a new token with the same scope and replace the secret's value, then trigger the run (Insights → Dependency graph → Dependabot → Check for updates). Until then, bump the pin by hand as that README's "Moving to a new version" says. Tool versions (Trivy, gitleaks, Semgrep, actionlint, zizmor, diff-cover) are set only there. golangci-lint's version is set in `check.yml` and bumped by hand.
+
+| Workflow | Runs on | What |
+|---|---|---|
+| `check.yml` | pushes to `main`, PRs (and `workflow_call`) | `build`: generated-client check, golangci-lint, the tests with coverage, the Coverage gate, `govulncheck`, Dependency scan, the cross-compile, the coverage artifact; `test`: build and tests on macOS and Windows; `security`: the Security stage; `workflow-lint`: the Workflow lint stage |
+| `integration.yml` | by hand | the integration tests (see "Build, test, lint") |
+
+A new push to a PR cancels its running `check.yml`. A finding of the workflow lint is fixed, or suppressed with a reason in `.github/zizmor.yml`.
 
 ## API contract
 
