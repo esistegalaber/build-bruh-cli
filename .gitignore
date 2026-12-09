@@ -5,6 +5,7 @@
 
 # Test coverage
 coverage.out
+coverage.xml
 
 .DS_Store
 .idea/

@@ -251,6 +251,21 @@ without Go noticing. `BRUH_ITEST_API_IMAGE` (or the workflow's `api_tag`) tests 
 or a release, e.g. `ghcr.io/esistegalaber/build-bruh-api:1.2.3`. An image that exists locally (e.g. one built from a
 branch of the API) is used as it is, without a pull or a platform, when `BRUH_ITEST_API_IMAGE` names it.
 
+## Coverage gate
+
+`go test -race -coverprofile=coverage.out ./...` writes the coverage of the unit tests. On every push and PR, the `build` job converts it to Cobertura with [gocover-cobertura](https://github.com/boumenot/gocover-cobertura) and runs [diff-cover](https://github.com/Bachmann1234/diff_cover) on it. The run fails when **less than 80% of the changed lines** are covered. Only files in the report count: the tests and the generated `*.gen.go` (excluded by `--exclude`) don't, and a change without such lines passes. Integration tests don't feed the gate: a line that only they reach counts as uncovered and needs a unit test. The changed lines are those of the range the run covers: a push's `before..after`, `origin/main` on a new branch or when `before` is all zeros (or unknown), a PR's base to head. Tag and hand-started runs skip the gate. The figure and each file's uncovered lines are on the run's summary page, pass or fail.
+
+Run it locally after the tests. diff-cover compares against the ref and counts the staged and unstaged changes of tracked files too, but leaves new untracked files out, so `git add` a new file first:
+
+```sh
+go test -coverprofile=coverage.out ./...
+go run github.com/boumenot/gocover-cobertura@v1.5.0 < coverage.out > coverage.xml
+pipx run --spec diff-cover==12.0.0 diff-cover coverage.xml --exclude '*.gen.go' \
+  --compare-branch origin/main --fail-under 80
+```
+
+The versions are pinned in `build.yml`; Dependabot doesn't update them, so bump them by hand (here too).
+
 ## Security checks
 
 Every push and PR runs four checks in the `security` job of `.github/workflows/build.yml`:

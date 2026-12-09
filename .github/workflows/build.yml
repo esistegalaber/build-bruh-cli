@@ -21,7 +21,10 @@ jobs:
     name: Build
     runs-on: ubuntu-latest
     steps:
+      # The whole history: the coverage gate compares with an earlier commit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       # The Go version comes from go.mod, which Dependabot keeps up to date
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -37,8 +40,39 @@ jobs:
       # The integration tests run on demand, in integration.yml
       - name: Test
         run: go test -race -coverprofile=coverage.out ./...
-      # CGO_ENABLED=0: static binaries that run on any distribution, like the release builds will
+      # Fails when under 80% of the changed lines are covered by the unit tests (the coverage.out that Test wrote,
+      # converted to Cobertura). The changed lines are those of the range the run covers: a push's before..after,
+      # origin/main on a new branch or when before is all zeros (or unknown), a PR's base..head. Only files in the
+      # report count, so the tests and the generated *.gen.go (excluded here) don't, and a change with no counted line
+      # passes. Lines that only an integration test reaches count as uncovered. The report goes to the run's summary
+      # page, pass or fail. Tag and hand-started runs skip the gate. pipx is preinstalled on ubuntu-latest; diff-cover
+      # and gocover-cobertura are pinned, and Dependabot doesn't update either, so bump them by hand.
+      - name: Check the coverage of the changed lines
+        if: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')) || github.event_name == 'pull_request' }}
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT_NAME" = pull_request ]; then
+            ref="$PR_BASE"
+          elif [[ "$BEFORE" =~ ^0+$ ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            ref=origin/main
+          else
+            ref="$BEFORE"
+          fi
+          echo "Comparing with $ref"
+          go run github.com/boumenot/gocover-cobertura@v1.5.0 < coverage.out > coverage.xml
+          status=0
+          pipx run --spec diff-cover==12.0.0 diff-cover coverage.xml \
+            --exclude '*.gen.go' --compare-branch "$ref" --fail-under 80 \
+            --format "markdown:$RUNNER_TEMP/diff-cover.md" || status=$?
+          if [ -f "$RUNNER_TEMP/diff-cover.md" ]; then cat "$RUNNER_TEMP/diff-cover.md" >> "$GITHUB_STEP_SUMMARY"; fi
+          exit "$status"
+      # CGO_ENABLED=0: static binaries that run on any distribution, like the release builds will. Runs, like the
+      # upload below, also when the coverage gate failed.
       - name: Cross-compile all targets
+        if: ${{ !cancelled() }}
         env:
           CGO_ENABLED: '0'
         run: |
@@ -56,6 +90,7 @@ jobs:
           ls -l dist
           ./dist/bruh-linux-amd64 --version
       - name: Upload coverage report
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage
