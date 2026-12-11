@@ -225,6 +225,7 @@ bruh deployment merge-data --url https://bruh.example.com --id "$D" --data qa=pa
 ## Prerequisites
 
 - [Go 1.27](https://go.dev/dl/) (the version in `go.mod`)
+- Read access to the private [build-bruh-contract](https://github.com/esistegalaber/build-bruh-contract) module, set up as in "API contract"
 - [golangci-lint v2](https://golangci-lint.run/welcome/install/) to run the lint locally
 
 ## Build, test, lint
@@ -253,13 +254,13 @@ branch of the API) is used as it is, without a pull or a platform, when `BRUH_IT
 
 ## Coverage gate
 
-`go test -race -coverprofile=coverage.out ./...` writes the coverage of the unit tests. On every push and PR, the `build` job converts it to Cobertura with `go tool gocover-cobertura -ignore-gen-files` (a `tool` line in `go.mod`; the flag keeps the generated `*.gen.go` out of the report) and runs the Coverage gate stage, [diff-cover](https://github.com/Bachmann1234/diff_cover) on the result. The run fails when **less than 80% of the changed lines** are covered. Only files in the report count: the tests and the generated `*.gen.go` don't, and a change without such lines passes. Integration tests don't feed the gate: a line that only they reach counts as uncovered and needs a unit test. The changed lines are those of the range the run covers: a push's `before..after`, `origin/main` on a new branch or when `before` is all zeros (or unknown), a PR's base to head. Tag and hand-started runs skip the gate. The figure and each file's uncovered lines are on the run's summary page, pass or fail.
+`go test -race -coverprofile=coverage.out ./...` writes the coverage of the unit tests. On every push and PR, the `build` job converts it to Cobertura with `go tool gocover-cobertura` (a `tool` line in `go.mod`) and runs the Coverage gate stage, [diff-cover](https://github.com/Bachmann1234/diff_cover) on the result. The run fails when **less than 80% of the changed lines** are covered. Only files in the report count: the tests don't, and a change without such lines passes. Integration tests don't feed the gate: a line that only they reach counts as uncovered and needs a unit test. The changed lines are those of the range the run covers: a push's `before..after`, `origin/main` on a new branch or when `before` is all zeros (or unknown), a PR's base to head. Tag and hand-started runs skip the gate. The figure and each file's uncovered lines are on the run's summary page, pass or fail.
 
 Run it locally after the tests. diff-cover compares against the ref and counts the staged and unstaged changes of tracked files too, but leaves new untracked files out, so `git add` a new file first:
 
 ```sh
 go test -coverprofile=coverage.out ./...
-go tool gocover-cobertura -ignore-gen-files < coverage.out > coverage.xml
+go tool gocover-cobertura < coverage.out > coverage.xml
 pipx run --spec diff-cover==12.0.0 diff-cover coverage.xml \
   --compare-branch origin/main --fail-under 80
 ```
@@ -272,7 +273,7 @@ Every push and PR runs these checks in CI. Semgrep and gitleaks run in the `secu
 
 | Check | What | Fails the run on |
 |---|---|---|
-| Semgrep CE | the code in `cmd/` and `internal/` (free rules `p/default` and `p/golang`), without the tests, the generated `*.gen.go` and `internal/itest/` | a finding of severity ERROR |
+| Semgrep CE | the code in `cmd/` and `internal/` (free rules `p/default` and `p/golang`), without the tests and `internal/itest/` | a finding of severity ERROR |
 | gitleaks | the commits of the run: a push's `before..after`, a PR's base to head, `origin/main` on a new branch; the checkout on hand-started runs | any secret |
 | Trivy `fs` | the Go modules that `go.mod` lists (`go.sum` is read too), test-only ones included; it doesn't look at the code | a HIGH or CRITICAL finding that has a fix |
 | `govulncheck` | the vulnerabilities in the Go vulnerability database that the code can call, in a module or in the standard library of the Go version in `go.mod` | any such vulnerability |
@@ -286,30 +287,53 @@ go tool govulncheck ./...
 docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo   # in a clone: a git worktree's .git file points outside the mount
 ```
 
-The Go tools (`govulncheck`, `gocover-cobertura`, `oapi-codegen`) are `tool` lines in `go.mod`, so Dependabot's `gomod` updates bump them. The scanners' versions are set in the shared stages, not here.
+The Go tools (`govulncheck`, `gocover-cobertura`) are `tool` lines in `go.mod`, so Dependabot's `gomod` updates bump them. The scanners' versions are set in the shared stages, not here.
 
 ## CI
 
-CI is built from the shared stages of [build-bruh-workflows](https://github.com/esistegalaber/build-bruh-workflows) (its README lists each stage and its inputs), plus the Go steps only this repo needs: the generated-client check, golangci-lint, the tests, `govulncheck`, the cross-compile and the macOS and Windows tests. Every stage only calls this repo's own commands, so each build, test and check also runs locally without that repo. The stages are pinned to a release by its full commit SHA (`# vX.Y.Z` names the version); Dependabot's `github-actions` updates bump the pin. Because that repo is private, the `github-actions` entry in `.github/dependabot.yml` reads it through a `git` registry, with the Dependabot secret `BUILD_BRUH_WORKFLOWS_TOKEN` (Settings → Secrets and variables → Dependabot; not an Actions secret): a fine-grained token with Contents read-only on build-bruh-workflows only. When it expires, Dependabot's `github_actions` run fails with "Either the repo doesn't exist, or Dependabot doesn't have access to it" and bumps nothing: create a new token with the same scope and replace the secret's value, then trigger the run (Insights → Dependency graph → Dependabot → Check for updates). Until then, bump the pin by hand as that README's "Moving to a new version" says. Tool versions (Trivy, gitleaks, Semgrep, actionlint, zizmor, diff-cover) are set only there. golangci-lint's version is set in `check.yml` and bumped by hand.
+CI is built from the shared stages of [build-bruh-workflows](https://github.com/esistegalaber/build-bruh-workflows) (its README lists each stage and its inputs), plus the Go steps only this repo needs: golangci-lint, the tests, `govulncheck`, the cross-compile and the macOS and Windows tests. Every stage only calls this repo's own commands, so each build, test and check also runs locally without that repo. The stages are pinned to a release by its full commit SHA (`# vX.Y.Z` names the version); Dependabot's `github-actions` updates bump the pin. Because that repo is private, the `github-actions` entry in `.github/dependabot.yml` reads it through a `git` registry, with the Dependabot secret `BUILD_BRUH_WORKFLOWS_TOKEN` (Settings → Secrets and variables → Dependabot; not an Actions secret): a fine-grained token with Contents read-only on build-bruh-workflows and build-bruh-contract only (the `gomod` entry reads the contract module through the same registry, but ignores the module: a new contract version is bumped by hand). When it expires, Dependabot's `github_actions` run fails with "Either the repo doesn't exist, or Dependabot doesn't have access to it" and bumps nothing: create a new token with the same scope and replace the secret's value, then trigger the run (Insights → Dependency graph → Dependabot → Check for updates). Until then, bump the pin by hand as that README's "Moving to a new version" says. Tool versions (Trivy, gitleaks, Semgrep, actionlint, zizmor, diff-cover) are set only there. golangci-lint's version is set in `check.yml` and bumped by hand.
+
+The jobs that run `go` (`build` and `test` in `check.yml`, `integration.yml`) set `GOPRIVATE` and, before the first `go` command, tell git to read build-bruh-contract with the Actions secret `CONTRACT_REPO_TOKEN`: a fine-grained token with Contents read-only on build-bruh-contract only (Settings → Secrets and variables → Actions). When it expires, those jobs fail fetching the module: create a new one with the same scope and replace the secret's value.
 
 | Workflow | Runs on | What |
 |---|---|---|
-| `check.yml` | pushes to `main`, PRs (and `workflow_call`) | `build`: generated-client check, golangci-lint, the tests with coverage, the Coverage gate, `govulncheck`, Dependency scan, the cross-compile, the coverage artifact; `test`: build and tests on macOS and Windows; `security`: the Security stage; `workflow-lint`: the Workflow lint stage |
+| `check.yml` | pushes to `main`, PRs (and `workflow_call`) | `build`: golangci-lint, the tests with coverage, the Coverage gate, `govulncheck`, Dependency scan, the cross-compile, the coverage artifact; `test`: build and tests on macOS and Windows; `security`: the Security stage; `workflow-lint`: the Workflow lint stage |
 | `integration.yml` | by hand | the integration tests (see "Build, test, lint") |
 
 A new push to a PR cancels its running `check.yml`. A finding of the workflow lint is fixed, or suppressed with a reason in `.github/zizmor.yml`.
 
 ## API contract
 
-`bruh` talks to the Build Bruh API through a client generated from the API's OpenAPI contract. The CLI keeps its
-own copy of the contract in `api/build-bruh-api.yaml` and the generated client in `internal/api/`. Both are checked in.
-After the copy changes, regenerate the client:
+`bruh` talks to the Build Bruh API through the Go client of
+[build-bruh-contract](https://github.com/esistegalaber/build-bruh-contract), which holds the API contract and
+publishes the client with each release. The client is the module `github.com/esistegalaber/build-bruh-contract`
+(package `api`), pinned in `go.mod`; this repo holds neither a copy of the contract nor generated code.
+
+**Setup**, once per machine: the repo is private, so Go must fetch the module from git and git needs credentials for
+github.com. Without them `go build` fails with `terminal prompts disabled` or `404`.
 
 ```sh
-go generate ./internal/api   # regenerates internal/api/client.gen.go from the copy, without network access
+go env -w GOPRIVATE=github.com/esistegalaber/build-bruh-contract
+gh auth setup-git    # or any other git credential for github.com that can read the repo
 ```
 
-CI runs the same command and fails when the committed client differs from the result.
+The same holds for `go install github.com/esistegalaber/build-bruh-cli/cmd/bruh@<version>`.
+
+- **Move to a new contract version** by hand (Dependabot never proposes it):
+  `go get github.com/esistegalaber/build-bruh-contract@vX.Y.Z`, then `go mod tidy` and the tests.
+- **A major release** (`v2` and up) gives the module the path `github.com/esistegalaber/build-bruh-contract/v2`: the
+  import `.../build-bruh-contract/api` becomes `.../build-bruh-contract/v2/api` in every importing file.
+- **Try an unreleased contract locally** with a workspace, which changes neither `go.mod` nor `go.sum`. `go.work`
+  and `go.work.sum` are gitignored:
+
+  ```sh
+  go work init . ../build-bruh-contract
+  ```
+
+  A `replace github.com/esistegalaber/build-bruh-contract => ../build-bruh-contract` line in `go.mod` does the same,
+  but is easy to commit by mistake: never commit it.
+- **Try it in a PR** with a release candidate: `go get github.com/esistegalaber/build-bruh-contract@vX.Y.Z-rc.N`
+  (a pre-release the contract repo publishes by hand from a branch). Move the pin to `vX.Y.Z` before the PR merges.
 
 ## Version
 

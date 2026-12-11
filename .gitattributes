@@ -1,4 +1,0 @@
-# CI compares the generated client with the contract copy (git diff), so a Windows checkout with core.autocrlf
-# must not turn their line endings into CRLF
-api/build-bruh-api.yaml text eol=lf
-*.gen.go text eol=lf

@@ -12,6 +12,11 @@ on:
 
 permissions: {}
 
+# The API client is the Go module of build-bruh-contract, a private repo: go fetches it from git, not through the
+# module proxy and checksum database
+env:
+  GOPRIVATE: github.com/esistegalaber/build-bruh-contract
+
 # One run per ref at a time. On PRs, a new push cancels the running one: its result would be replaced anyway. On main,
 # runs queue. In a called workflow github.workflow is the caller's, so the group is named here.
 concurrency:
@@ -35,9 +40,12 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      # Fails when the committed client isn't what the contract copy (api/build-bruh-api.yaml) generates; needs no network
-      - name: Generated client matches the contract copy
-        run: go generate ./internal/api && git diff --exit-code -- internal/api
+      # The contract module is private: git reads it with the CONTRACT_REPO_TOKEN secret (README, "CI")
+      - name: Let git read the contract module
+        shell: bash
+        env:
+          CONTRACT_REPO_TOKEN: ${{ secrets.CONTRACT_REPO_TOKEN }}
+        run: git config --global url."https://x-access-token:${CONTRACT_REPO_TOKEN}@github.com/esistegalaber/build-bruh-contract".insteadOf "https://github.com/esistegalaber/build-bruh-contract"
       - name: Lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
@@ -46,11 +54,10 @@ jobs:
       # The integration tests run on demand, in integration.yml
       - name: Test
         run: go test -race -coverprofile=coverage.out ./...
-      # coverage.out converted to Cobertura for the Coverage gate. -ignore-gen-files keeps the generated client
-      # (*.gen.go) out of the report, and only files in the report count. gocover-cobertura is a tool line in go.mod,
-      # so Dependabot's gomod updates bump it.
+      # coverage.out converted to Cobertura for the Coverage gate. gocover-cobertura is a tool line in go.mod, so
+      # Dependabot's gomod updates bump it.
       - name: Convert the coverage to Cobertura
-        run: go tool gocover-cobertura -ignore-gen-files < coverage.out > coverage.xml
+        run: go tool gocover-cobertura < coverage.out > coverage.xml
       # Fails when under 80% of the changed lines are covered by the unit tests. src-roots is for JaCoCo only: diff-cover
       # reads the Cobertura file's paths as they are.
       - uses: esistegalaber/build-bruh-workflows/.github/actions/coverage-gate@3469bf17d8a675e49d3615af557d6b492c81eba1 # v0.2.0
@@ -80,7 +87,7 @@ jobs:
             goos=${target%/*}; goarch=${target#*/}
             ext=""; [ "$goos" = windows ] && ext=".exe"
             echo "Building $goos/$goarch"
-            # Also compiles the packages no command imports yet, such as the generated API client
+            # Also compiles the packages no command imports
             GOOS=$goos GOARCH=$goarch go build ./...
             GOOS=$goos GOARCH=$goarch go build -trimpath \
               -ldflags "-s -w -X github.com/esistegalaber/build-bruh-cli/internal/cli.version=$version" \
@@ -112,12 +119,18 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # The contract module is private: git reads it with the CONTRACT_REPO_TOKEN secret (README, "CI")
+      - name: Let git read the contract module
+        shell: bash
+        env:
+          CONTRACT_REPO_TOKEN: ${{ secrets.CONTRACT_REPO_TOKEN }}
+        run: git config --global url."https://x-access-token:${CONTRACT_REPO_TOKEN}@github.com/esistegalaber/build-bruh-contract".insteadOf "https://github.com/esistegalaber/build-bruh-contract"
       - name: Build
         run: go build ./cmd/bruh
       - name: Test
         run: go test ./...
 
-  # Semgrep on cmd/ and internal/ (not the tests, the generated client or the integration harness) and gitleaks on the
+  # Semgrep on cmd/ and internal/ (not the tests or the integration harness) and gitleaks on the
   # commits of the run. A suppression goes only into the tool's ignore file (.semgrepignore, .gitleaksignore,
   # .trivyignore), each entry with a comment that says why.
   security:
@@ -127,7 +140,7 @@ jobs:
     with:
       semgrep-config: p/default p/golang
       semgrep-paths: cmd internal
-      semgrep-excludes: '*_test.go *.gen.go internal/itest'
+      semgrep-excludes: '*_test.go internal/itest'
 
   workflow-lint:
     permissions:
