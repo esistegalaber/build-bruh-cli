@@ -12,6 +12,10 @@ on:
 
 permissions: {}
 
+# The API client is the Go module of build-bruh-contract, a private repo (see check.yml)
+env:
+  GOPRIVATE: github.com/esistegalaber/build-bruh-contract
+
 jobs:
   integration:
     name: Integration tests
@@ -26,6 +30,12 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # The contract module is private: git reads it with the CONTRACT_REPO_TOKEN secret (README, "CI")
+      - name: Let git read the contract module
+        shell: bash
+        env:
+          CONTRACT_REPO_TOKEN: ${{ secrets.CONTRACT_REPO_TOKEN }}
+        run: git config --global url."https://x-access-token:${CONTRACT_REPO_TOKEN}@github.com/esistegalaber/build-bruh-contract".insteadOf "https://github.com/esistegalaber/build-bruh-contract"
       # The tests start PostgreSQL 18 and the pulled API image (internal/itest); the runner has Docker.
       # -count=1: run the tests instead of replaying a cached result, the image behind a tag changes without Go noticing
       - name: Test

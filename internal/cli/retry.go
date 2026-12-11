@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/esistegalaber/build-bruh-cli/internal/api"
+	"github.com/esistegalaber/build-bruh-contract/api"
 )
 
 // conflictPause returns how long to wait before the one retry after a conflict: a random 100 to 300 ms, so the retry

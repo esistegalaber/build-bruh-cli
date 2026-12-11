@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/esistegalaber/build-bruh-cli/internal/api"
+	"github.com/esistegalaber/build-bruh-contract/api"
 )
 
 // allPageSize is the page size `build search --all` fetches with.
