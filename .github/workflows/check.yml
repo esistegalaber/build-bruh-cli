@@ -1,6 +1,8 @@
 # The checks, on the shared stages of esistegalaber/build-bruh-workflows (pinned to a release by its commit SHA;
-# Dependabot bumps the pin). Runs on pushes to main and PRs; workflow_call is for a later release workflow. Local
+# Dependabot bumps the pin). Runs on pushes to main and PRs, and release.yml calls it on a release tag. Local
 # steps only this repo needs: the Go build, lint, tests, govulncheck, the cross-compile and the macOS and Windows tests.
+# The cross-compile is also the release build: on a tag vX.Y.Z it stamps X.Y.Z, writes SHA256SUMS and uploads dist as
+# the artifact bruh-binaries, which release.yml attaches to the release. Elsewhere it stamps ci-<sha7> and publishes nothing.
 name: Check
 
 on:
@@ -9,6 +11,10 @@ on:
   pull_request:
     types: [ opened, synchronize, reopened ]
   workflow_call:
+    secrets:
+      CONTRACT_REPO_TOKEN:
+        description: Reads the private contract module (README, "CI")
+        required: true
 
 permissions: {}
 
@@ -75,14 +81,20 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           skip-dirs: dist
-      # CGO_ENABLED=0: static binaries that run on any distribution, like the release builds will. Runs, like the
-      # upload below, also when an earlier check failed.
+      # CGO_ENABLED=0: static binaries that run on any distribution. On a release tag (github.ref is the caller's in a
+      # called workflow) the version is the tag without the v, else ci-<sha7>. Runs, like the uploads below, also when
+      # an earlier check failed.
       - name: Cross-compile all targets
         if: ${{ !cancelled() }}
         env:
           CGO_ENABLED: '0'
         run: |
+          tagged=false
           version="ci-${GITHUB_SHA::7}"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tagged=true
+            version="${GITHUB_REF_NAME#v}"
+          fi
           for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
             goos=${target%/*}; goarch=${target#*/}
             ext=""; [ "$goos" = windows ] && ext=".exe"
@@ -93,6 +105,9 @@ jobs:
               -ldflags "-s -w -X github.com/esistegalaber/build-bruh-cli/internal/cli.version=$version" \
               -o "dist/bruh-$goos-$goarch$ext" ./cmd/bruh
           done
+          if [ "$tagged" = true ]; then
+            (cd dist && sha256sum bruh-* > SHA256SUMS)
+          fi
           ls -l dist
           ./dist/bruh-linux-amd64 --version
       - name: Upload coverage report
@@ -101,6 +116,14 @@ jobs:
         with:
           name: coverage
           path: coverage.out
+      # The binaries release.yml attaches, exactly as the checks ran with them. Only on release tags.
+      - name: Upload the release binaries
+        if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bruh-binaries
+          path: dist/
+          if-no-files-found: error
 
   # Native build and tests on the other dev platforms
   test:

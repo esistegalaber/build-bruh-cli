@@ -1,0 +1,6 @@
+# zizmor's settings (Workflow lint stage). Every exception says why.
+rules:
+  # Wants the new "$/..." syntax for calls into the same repo, which actionlint 1.7.12 rejects; "./..." is
+  # still valid. Revisit when actionlint supports it.
+  self-repository:
+    disable: true

@@ -1,0 +1,55 @@
+# Attaches the bruh binaries to a GitHub release vX.Y.Z. The release is made by hand (gh release create vX.Y.Z
+# --generate-notes -R esistegalaber/build-bruh-cli), and its tag push runs this workflow: check.yml first, which
+# builds the binaries stamped X.Y.Z and writes SHA256SUMS, then the release job uploads them. Only the release job holds
+# contents: write.
+name: Release
+
+on:
+  push:
+    tags: [ "v*" ]
+
+permissions: {}
+
+# One release run per ref at a time, never cancelled: a half-finished upload must not be cut off. Named apart from
+# check.yml's group, because in a called workflow github.workflow is the caller's and a shared group would deadlock.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/check.yml
+    secrets:
+      CONTRACT_REPO_TOKEN: ${{ secrets.CONTRACT_REPO_TOKEN }}
+
+  # Only after every check job passed, the security scan included. The tag must be vX.Y.Z, else nothing is attached.
+  # Uploads without --clobber, so an asset that exists already fails the run instead of being replaced.
+  release:
+    needs: [ check ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check the tag
+        run: |
+          echo "Tag: '$GITHUB_REF_NAME'"
+          if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The tag $GITHUB_REF_NAME is not of the form vX.Y.Z; nothing is attached"
+            exit 1
+          fi
+      - name: Download the binaries the checks built
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bruh-binaries
+          path: dist
+      - name: Verify the checksums
+        working-directory: dist
+        run: |
+          ls -l
+          sha256sum -c SHA256SUMS
+      - name: Attach the binaries to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/* -R "$GITHUB_REPOSITORY"
