@@ -9,14 +9,25 @@ system, on Linux, macOS and Windows. What it will do is described in
 
 ## Install
 
-With [Go 1.27](https://go.dev/dl/):
+**A release binary**, no Go needed. Every [release](https://github.com/esistegalaber/build-bruh-cli/releases) `vX.Y.Z`
+has `bruh` for linux, darwin and windows, each for amd64 and arm64 (`bruh-<os>-<arch>`, `.exe` on Windows), and
+`SHA256SUMS`. The repository is private, so `gh` must be signed in (`gh auth login`):
+
+```sh
+gh release download vX.Y.Z -R esistegalaber/build-bruh-cli -p bruh-linux-amd64 -p SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS    # on macOS: shasum -a 256 --ignore-missing -c SHA256SUMS
+chmod +x bruh-linux-amd64
+./bruh-linux-amd64 --version                # prints X.Y.Z
+```
+
+**With [Go 1.27](https://go.dev/dl/):**
 
 ```sh
 go install github.com/esistegalaber/build-bruh-cli/cmd/bruh@<version>
 ```
 
 `<version>` is a release tag (`vX.Y.Z`), `latest` for the newest one, or `main` for the current state of the
-repository (there is no release yet). To build it from source instead, clone the repository and run
+repository. To build it from source instead, clone the repository and run
 `go build ./cmd/bruh`, which builds `bruh` (`bruh.exe` on Windows) in the current folder (see "Build, test, lint").
 
 ## Configuration
@@ -297,10 +308,29 @@ The jobs that run `go` (`build` and `test` in `check.yml`, `integration.yml`) se
 
 | Workflow | Runs on | What |
 |---|---|---|
-| `check.yml` | pushes to `main`, PRs (and `workflow_call`) | `build`: golangci-lint, the tests with coverage, the Coverage gate, `govulncheck`, Dependency scan, the cross-compile, the coverage artifact; `test`: build and tests on macOS and Windows; `security`: the Security stage; `workflow-lint`: the Workflow lint stage |
+| `check.yml` | pushes to `main`, PRs (and `workflow_call`, from `release.yml`) | `build`: golangci-lint, the tests with coverage, the Coverage gate, `govulncheck`, Dependency scan, the cross-compile, the coverage artifact; `test`: build and tests on macOS and Windows; `security`: the Security stage; `workflow-lint`: the Workflow lint stage |
+| `release.yml` | a tag `v*` | `check.yml`, then the binaries are attached to the release (see "Releasing") |
 | `integration.yml` | by hand | the integration tests (see "Build, test, lint") |
 
 A new push to a PR cancels its running `check.yml`. A finding of the workflow lint is fixed, or suppressed with a reason in `.github/zizmor.yml`.
+
+## Releasing
+
+A release is made by hand, from `main` once its `check.yml` run is green:
+
+```sh
+gh release create vX.Y.Z --generate-notes -R esistegalaber/build-bruh-cli
+```
+
+The tag it creates runs `release.yml`, which calls `check.yml`: the cross-compile there builds the six binaries with
+the version `X.Y.Z` (the tag without the `v`) and writes `SHA256SUMS` (`sha256sum` format). When every job of `check.yml`
+(the security scan included) passed, the `release` job verifies the checksums and attaches exactly those seven files to
+the release. So a binary is the one the checks ran with.
+
+- **A tag that isn't `vX.Y.Z`** (`v1.2`, `v1.0.0-rc1`) fails the `release` job with an error and attaches nothing.
+- **An asset that exists already is never overwritten:** the upload has no `--clobber` and fails. To fix a bad release,
+  delete it and its tag and release a new version.
+- **Check the result:** download `bruh-linux-amd64` and `SHA256SUMS` as under "Install", verify and run `--version`.
 
 ## API contract
 
@@ -338,7 +368,8 @@ The same holds for `go install github.com/esistegalaber/build-bruh-cli/cmd/bruh@
 ## Version
 
 `bruh --version` prints the version the binary was built as. CI and releases set it with
-`-ldflags "-X github.com/esistegalaber/build-bruh-cli/internal/cli.version=<version>"`. Without that,
+`-ldflags "-X github.com/esistegalaber/build-bruh-cli/internal/cli.version=<version>"`: `ci-<sha7>` on pushes and
+PRs, `X.Y.Z` on a release tag `vX.Y.Z`. Without that,
 `go install …@vX.Y.Z` builds print the module version, and a local `go build` prints `dev`.
 
 ## License
