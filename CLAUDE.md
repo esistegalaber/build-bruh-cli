@@ -2,8 +2,6 @@
 
 `bruh`, the Build Bruh command-line client: Go 1.27 with cobra, for CI pipelines on Linux, macOS and Windows. Build, test, lint and the API contract: see `README.md`.
 
-Layout: `cmd/bruh/` holds only `main`; the command tree is in `internal/cli/`; the API client is the Go module `github.com/esistegalaber/build-bruh-contract` (package `api`), not code in this repo; the integration test harness (build tag `integration`) is in `internal/itest/`.
-
 ## Gotchas
 
 - **Run `golangci-lint run` and the tests after every change.** CI fails on any finding; `gofmt -w .` fixes formatting.
