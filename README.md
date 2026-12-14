@@ -24,25 +24,23 @@ chmod +x bruh-linux-amd64
 ./bruh-linux-amd64 --version                # prints X.Y.Z
 ```
 
-**With access to the private repositories** (build-bruh-cli and its API contract), you can instead download any
-[release](https://github.com/esistegalaber/build-bruh-cli/releases) `vX.Y.Z` of build-bruh-cli, published or not, with
-`gh` signed in (`gh auth login`):
+With access to the private build-bruh-cli and `gh` signed in (`gh auth login`), you can instead download any
+[release](https://github.com/esistegalaber/build-bruh-cli/releases) `vX.Y.Z`, published or not, then verify,
+`chmod +x` and run `--version` as above:
 
 ```sh
 gh release download vX.Y.Z -R esistegalaber/build-bruh-cli -p bruh-linux-amd64 -p SHA256SUMS
-sha256sum --ignore-missing -c SHA256SUMS
-chmod +x bruh-linux-amd64
-./bruh-linux-amd64 --version
 ```
 
-**With [Go 1.27](https://go.dev/dl/)** (needs access to the private repositories, set up as in "API contract"):
+**With [Go 1.27](https://go.dev/dl/)**, which, like building from source, needs access to the private repositories
+(set up as in "API contract"):
 
 ```sh
 go install github.com/esistegalaber/build-bruh-cli/cmd/bruh@<version>
 ```
 
 `<version>` is a release tag (`vX.Y.Z`), `latest` for the newest one, or `main` for the current state of the
-repository. **To build it from source** (also needs that access), clone the repository and run
+repository. To build it from source instead, clone the repository and run
 `go build ./cmd/bruh`, which builds `bruh` (`bruh.exe` on Windows) in the current folder (see "Build, test, lint").
 
 ## Configuration
@@ -348,9 +346,8 @@ its README), which copies its files to the public release `bruh-vX.Y.Z` there.
 - **A tag that isn't `vX.Y.Z`** (`v1.2`, `v1.0.0-rc1`) fails the `release` job with an error and attaches nothing.
 - **An asset that exists already is never overwritten:** the upload has no `--clobber` and fails. To fix a bad release,
   delete it and its tag and release a new version.
-- **Check the result:** download `bruh-linux-amd64` and `SHA256SUMS` as under "Install" (with `gh`, from the private
-  release), verify and run `--version`. Once the version is published, follow the public download steps without signing
-  in too.
+- **Check the result:** download as under "Install" (the public steps once published, otherwise `gh`), verify and run
+  `--version`.
 
 ## API contract
 
