@@ -9,18 +9,31 @@ system, on Linux, macOS and Windows. What it will do is described in
 
 ## Install
 
-**A release binary**, no Go needed. Every [release](https://github.com/esistegalaber/build-bruh-cli/releases) `vX.Y.Z`
-has `bruh` for linux, darwin and windows, each for amd64 and arm64 (`bruh-<os>-<arch>`, `.exe` on Windows), and
-`SHA256SUMS`. The repository is private, so `gh` must be signed in (`gh auth login`):
+**A release binary**, no Go and no sign-in needed. Chosen versions are public as
+[releases of build-bruh-releases](https://github.com/esistegalaber/build-bruh-releases/releases) `bruh-vX.Y.Z`; only
+those versions can be downloaded this way (a version is private until the maintainer publishes it, see "Releasing").
+Each has `bruh` for linux, darwin and windows, each for amd64 and arm64 (`bruh-<os>-<arch>`, `.exe` on Windows), and
+`SHA256SUMS`:
 
 ```sh
-gh release download vX.Y.Z -R esistegalaber/build-bruh-cli -p bruh-linux-amd64 -p SHA256SUMS
+base=https://github.com/esistegalaber/build-bruh-releases/releases/download/bruh-vX.Y.Z
+curl -fsSLO "$base/bruh-linux-amd64"
+curl -fsSLO "$base/SHA256SUMS"
 sha256sum --ignore-missing -c SHA256SUMS    # on macOS: shasum -a 256 --ignore-missing -c SHA256SUMS
 chmod +x bruh-linux-amd64
 ./bruh-linux-amd64 --version                # prints X.Y.Z
 ```
 
-**With [Go 1.27](https://go.dev/dl/):**
+With access to the private build-bruh-cli and `gh` signed in (`gh auth login`), you can instead download any
+[release](https://github.com/esistegalaber/build-bruh-cli/releases) `vX.Y.Z`, published or not, then verify,
+`chmod +x` and run `--version` as above:
+
+```sh
+gh release download vX.Y.Z -R esistegalaber/build-bruh-cli -p bruh-linux-amd64 -p SHA256SUMS
+```
+
+**With [Go 1.27](https://go.dev/dl/)**, which, like building from source, needs access to the private repositories
+(set up as in "API contract"):
 
 ```sh
 go install github.com/esistegalaber/build-bruh-cli/cmd/bruh@<version>
@@ -327,10 +340,14 @@ the version `X.Y.Z` (the tag without the `v`) and writes `SHA256SUMS` (`sha256su
 (the security scan included) passed, the `release` job verifies the checksums and attaches exactly those seven files to
 the release. So a binary is the one the checks ran with.
 
+The release is private until the maintainer publishes it with `./publish.sh bruh vX.Y.Z` in build-bruh-releases (see
+its README), which copies its files to the public release `bruh-vX.Y.Z` there.
+
 - **A tag that isn't `vX.Y.Z`** (`v1.2`, `v1.0.0-rc1`) fails the `release` job with an error and attaches nothing.
 - **An asset that exists already is never overwritten:** the upload has no `--clobber` and fails. To fix a bad release,
   delete it and its tag and release a new version.
-- **Check the result:** download `bruh-linux-amd64` and `SHA256SUMS` as under "Install", verify and run `--version`.
+- **Check the result:** download as under "Install" (the public steps once published, otherwise `gh`), verify and run
+  `--version`.
 
 ## API contract
 
