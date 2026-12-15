@@ -322,7 +322,7 @@ The jobs that run `go` (`build` and `test` in `check.yml`, `integration.yml`) se
 | Workflow | Runs on | What |
 |---|---|---|
 | `check.yml` | pushes to `main`, PRs (and `workflow_call`, from `release.yml`) | `build`: golangci-lint, the tests with coverage, the Coverage gate, `govulncheck`, Dependency scan, the cross-compile, the coverage artifact; `test`: build and tests on macOS and Windows; `security`: the Security stage; `workflow-lint`: the Workflow lint stage |
-| `release.yml` | a tag `v*` | `check.yml`, then the binaries are attached to the release (see "Releasing") |
+| `release.yml` | a tag `v*` | `check.yml`, then the binaries are attached to the release (see "Releasing"), then the Register build stage, which registers the build in Build Bruh (Actions secret `BRUH_TOKEN`, a Team token `build-bruh-cli`; only warns when Build Bruh fails) |
 | `integration.yml` | by hand | the integration tests (see "Build, test, lint") |
 
 A new push to a PR cancels its running `check.yml`. A finding of the workflow lint is fixed, or suppressed with a reason in `.github/zizmor.yml`.
@@ -338,7 +338,8 @@ gh release create vX.Y.Z --generate-notes -R esistegalaber/build-bruh-cli
 The tag it creates runs `release.yml`, which calls `check.yml`: the cross-compile there builds the six binaries with
 the version `X.Y.Z` (the tag without the `v`) and writes `SHA256SUMS` (`sha256sum` format). When every job of `check.yml`
 (the security scan included) passed, the `release` job verifies the checksums and attaches exactly those seven files to
-the release. So a binary is the one the checks ran with.
+the release. So a binary is the one the checks ran with. After the binaries are attached, the run registers its build in
+Build Bruh, with the release URL as `artifact`.
 
 The release is private until the maintainer publishes it with `./publish.sh bruh vX.Y.Z` in build-bruh-releases (see
 its README), which copies its files to the public release `bruh-vX.Y.Z` there.

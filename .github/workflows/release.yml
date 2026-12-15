@@ -1,7 +1,8 @@
 # Attaches the bruh binaries to a GitHub release vX.Y.Z. The release is made by hand (gh release create vX.Y.Z
 # --generate-notes -R esistegalaber/build-bruh-cli), and its tag push runs this workflow: check.yml first, which
 # builds the binaries stamped X.Y.Z and writes SHA256SUMS, then the release job uploads them. Only the release job holds
-# contents: write.
+# contents: write. After the binaries are attached, the run registers its build in Build Bruh (secret BRUH_TOKEN, only
+# warns).
 name: Release
 
 on:
@@ -53,3 +54,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$GITHUB_REF_NAME" dist/* -R "$GITHUB_REPOSITORY"
+
+  # Registers the build in Build Bruh once the binaries are attached. Skipped when release fails, so a tag that isn't
+  # vX.Y.Z registers nothing. The stage only warns when Build Bruh fails or BRUH_TOKEN is missing.
+  register:
+    needs: [ release ]
+    permissions: {}
+    uses: esistegalaber/build-bruh-workflows/.github/workflows/register-build.yml@191da36d308a8ac0b11f68a74bee2901a00f2c36 # v0.3.0
+    with:
+      artifact: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}
+    secrets:
+      BRUH_TOKEN: ${{ secrets.BRUH_TOKEN }}

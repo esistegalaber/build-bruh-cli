@@ -66,7 +66,7 @@ jobs:
         run: go tool gocover-cobertura < coverage.out > coverage.xml
       # Fails when under 80% of the changed lines are covered by the unit tests. src-roots is for JaCoCo only: diff-cover
       # reads the Cobertura file's paths as they are.
-      - uses: esistegalaber/build-bruh-workflows/.github/actions/coverage-gate@3469bf17d8a675e49d3615af557d6b492c81eba1 # v0.2.0
+      - uses: esistegalaber/build-bruh-workflows/.github/actions/coverage-gate@191da36d308a8ac0b11f68a74bee2901a00f2c36 # v0.3.0
         with:
           report: coverage.xml
           src-roots: .
@@ -77,7 +77,7 @@ jobs:
         run: go tool govulncheck ./...
       # Reads go.mod and go.sum, so it needs no build. dist holds the binaries of the cross-compile, which Trivy fs
       # would scan too.
-      - uses: esistegalaber/build-bruh-workflows/.github/actions/dependency-scan@3469bf17d8a675e49d3615af557d6b492c81eba1 # v0.2.0
+      - uses: esistegalaber/build-bruh-workflows/.github/actions/dependency-scan@191da36d308a8ac0b11f68a74bee2901a00f2c36 # v0.3.0
         if: ${{ !cancelled() }}
         with:
           skip-dirs: dist
@@ -159,7 +159,7 @@ jobs:
   security:
     permissions:
       contents: read
-    uses: esistegalaber/build-bruh-workflows/.github/workflows/security.yml@3469bf17d8a675e49d3615af557d6b492c81eba1 # v0.2.0
+    uses: esistegalaber/build-bruh-workflows/.github/workflows/security.yml@191da36d308a8ac0b11f68a74bee2901a00f2c36 # v0.3.0
     with:
       semgrep-config: p/default p/golang
       semgrep-paths: cmd internal
@@ -168,4 +168,4 @@ jobs:
   workflow-lint:
     permissions:
       contents: read
-    uses: esistegalaber/build-bruh-workflows/.github/workflows/workflow-lint.yml@3469bf17d8a675e49d3615af557d6b492c81eba1 # v0.2.0
+    uses: esistegalaber/build-bruh-workflows/.github/workflows/workflow-lint.yml@191da36d308a8ac0b11f68a74bee2901a00f2c36 # v0.3.0
