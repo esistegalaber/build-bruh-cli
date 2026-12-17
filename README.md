@@ -9,14 +9,12 @@ system, on Linux, macOS and Windows. What it will do is described in
 
 ## Install
 
-**A release binary**, no Go and no sign-in needed. Chosen versions are public as
-[releases of build-bruh-releases](https://github.com/esistegalaber/build-bruh-releases/releases) `bruh-vX.Y.Z`; only
-those versions can be downloaded this way (a version is private until the maintainer publishes it, see "Releasing").
-Each has `bruh` for linux, darwin and windows, each for amd64 and arm64 (`bruh-<os>-<arch>`, `.exe` on Windows), and
-`SHA256SUMS`:
+**A release binary**, no Go and no sign-in needed. Every
+[release](https://github.com/esistegalaber/build-bruh-cli/releases) `vX.Y.Z` has `bruh` for linux, darwin and windows,
+each for amd64 and arm64 (`bruh-<os>-<arch>`, `.exe` on Windows), and `SHA256SUMS`:
 
 ```sh
-base=https://github.com/esistegalaber/build-bruh-releases/releases/download/bruh-vX.Y.Z
+base=https://github.com/esistegalaber/build-bruh-cli/releases/download/vX.Y.Z
 curl -fsSLO "$base/bruh-linux-amd64"
 curl -fsSLO "$base/SHA256SUMS"
 sha256sum --ignore-missing -c SHA256SUMS    # on macOS: shasum -a 256 --ignore-missing -c SHA256SUMS
@@ -24,16 +22,7 @@ chmod +x bruh-linux-amd64
 ./bruh-linux-amd64 --version                # prints X.Y.Z
 ```
 
-With access to the private build-bruh-cli and `gh` signed in (`gh auth login`), you can instead download any
-[release](https://github.com/esistegalaber/build-bruh-cli/releases) `vX.Y.Z`, published or not, then verify,
-`chmod +x` and run `--version` as above:
-
-```sh
-gh release download vX.Y.Z -R esistegalaber/build-bruh-cli -p bruh-linux-amd64 -p SHA256SUMS
-```
-
-**With [Go 1.27](https://go.dev/dl/)**, which, like building from source, needs access to the private repositories
-(set up as in "API contract"):
+**With [Go 1.27](https://go.dev/dl/)**:
 
 ```sh
 go install github.com/esistegalaber/build-bruh-cli/cmd/bruh@<version>
@@ -249,7 +238,6 @@ bruh deployment merge-data --url https://bruh.example.com --id "$D" --data qa=pa
 ## Prerequisites
 
 - [Go 1.27](https://go.dev/dl/) (the version in `go.mod`)
-- Read access to the private [build-bruh-contract](https://github.com/esistegalaber/build-bruh-contract) module, set up as in "API contract"
 - [golangci-lint v2](https://golangci-lint.run/welcome/install/) to run the lint locally
 
 ## Build, test, lint
@@ -315,13 +303,13 @@ The Go tools (`govulncheck`, `gocover-cobertura`) are `tool` lines in `go.mod`, 
 
 ## CI
 
-CI is built from the shared stages of [build-bruh-workflows](https://github.com/esistegalaber/build-bruh-workflows) (its README lists each stage and its inputs), plus the Go steps only this repo needs: golangci-lint, the tests, `govulncheck`, the cross-compile and the macOS and Windows tests. Every stage only calls this repo's own commands, so each build, test and check also runs locally without that repo. The stages are pinned to a release by its full commit SHA (`# vX.Y.Z` names the version); Dependabot's `github-actions` updates bump the pin. Because that repo is private, the `github-actions` entry in `.github/dependabot.yml` reads it through a `git` registry, with the Dependabot secret `BUILD_BRUH_WORKFLOWS_TOKEN` (Settings → Secrets and variables → Dependabot; not an Actions secret): a fine-grained token with Contents read-only on build-bruh-workflows and build-bruh-contract only (the `gomod` entry reads the contract module through the same registry, but ignores the module: a new contract version is bumped by hand). When it expires, Dependabot's `github_actions` run fails with "Either the repo doesn't exist, or Dependabot doesn't have access to it" and bumps nothing: create a new token with the same scope and replace the secret's value, then trigger the run (Insights → Dependency graph → Dependabot → Check for updates). Until then, bump the pin by hand as that README's "Moving to a new version" says. Tool versions (Trivy, gitleaks, Semgrep, actionlint, zizmor, diff-cover) are set only there. golangci-lint's version is set in `check.yml` and bumped by hand.
+CI is built from the shared stages of [build-bruh-workflows](https://github.com/esistegalaber/build-bruh-workflows) (its README lists each stage and its inputs), plus the Go steps only this repo needs: golangci-lint, the tests, `govulncheck`, the cross-compile and the macOS and Windows tests. Every stage only calls this repo's own commands, so each build, test and check also runs locally without that repo. The stages are pinned to a release by its full commit SHA (`# vX.Y.Z` names the version); Dependabot's `github-actions` updates bump the pin. Tool versions (Trivy, gitleaks, Semgrep, actionlint, zizmor, diff-cover) are set only there. golangci-lint's version is set in `check.yml` and bumped by hand.
 
-The jobs that run `go` (`build` and `test` in `check.yml`, `integration.yml`) set `GOPRIVATE` and, before the first `go` command, tell git to read build-bruh-contract with the Actions secret `CONTRACT_REPO_TOKEN`: a fine-grained token with Contents read-only on build-bruh-contract only (Settings → Secrets and variables → Actions). When it expires, those jobs fail fetching the module: create a new one with the same scope and replace the secret's value.
+The `build` job runs the Sonar stage (`scanner: cli`) after the tests: it analyses the code in SonarCloud with the coverage of `coverage.out`, as `sonar-project.properties` says, with the Actions secret `SONAR_TOKEN`. On pushes to `main` and PRs it shows the analysis; it does nothing on a release tag, in a private repo and without the secret (Dependabot and fork PRs get none). SonarCloud's quality gate is informational: the Coverage gate stays the check that blocks a merge. The SonarCloud project has Automatic Analysis off, because it would clash with this one. No job needs a token to build: the contract module is public and Go fetches it through the module proxy.
 
 | Workflow | Runs on | What |
 |---|---|---|
-| `check.yml` | pushes to `main`, PRs (and `workflow_call`, from `release.yml`) | `build`: golangci-lint, the tests with coverage, the Coverage gate, `govulncheck`, Dependency scan, the cross-compile, the coverage artifact; `test`: build and tests on macOS and Windows; `security`: the Security stage; `workflow-lint`: the Workflow lint stage |
+| `check.yml` | pushes to `main`, PRs (and `workflow_call`, from `release.yml`) | `build`: golangci-lint, the tests with coverage, the Sonar stage, the Coverage gate, `govulncheck`, Dependency scan, the cross-compile, the coverage artifact; `test`: build and tests on macOS and Windows; `security`: the Security stage; `workflow-lint`: the Workflow lint stage |
 | `release.yml` | a tag `v*` | `check.yml`, then the binaries are attached to the release (see "Releasing"), then the Register build stage, which registers the build in Build Bruh (Actions secret `BRUH_TOKEN`, a Team token `build-bruh-cli`; only warns when Build Bruh fails) |
 | `integration.yml` | by hand | the integration tests (see "Build, test, lint") |
 
@@ -341,14 +329,12 @@ the version `X.Y.Z` (the tag without the `v`) and writes `SHA256SUMS` (`sha256su
 the release. So a binary is the one the checks ran with. After the binaries are attached, the run registers its build in
 Build Bruh, with the release URL as `artifact`.
 
-The release is private until the maintainer publishes it with `./publish.sh bruh vX.Y.Z` in build-bruh-releases (see
-its README), which copies its files to the public release `bruh-vX.Y.Z` there.
+The release is public as soon as the run attached the files: users download it as under "Install".
 
 - **A tag that isn't `vX.Y.Z`** (`v1.2`, `v1.0.0-rc1`) fails the `release` job with an error and attaches nothing.
 - **An asset that exists already is never overwritten:** the upload has no `--clobber` and fails. To fix a bad release,
   delete it and its tag and release a new version.
-- **Check the result:** download as under "Install" (the public steps once published, otherwise `gh`), verify and run
-  `--version`.
+- **Check the result:** download as under "Install", verify and run `--version`.
 
 ## API contract
 
@@ -357,15 +343,7 @@ its README), which copies its files to the public release `bruh-vX.Y.Z` there.
 publishes the client with each release. The client is the module `github.com/esistegalaber/build-bruh-contract`
 (package `api`), pinned in `go.mod`; this repo holds neither a copy of the contract nor generated code.
 
-**Setup**, once per machine: the repo is private, so Go must fetch the module from git and git needs credentials for
-github.com. Without them `go build` fails with `terminal prompts disabled` or `404`.
-
-```sh
-go env -w GOPRIVATE=github.com/esistegalaber/build-bruh-contract
-gh auth setup-git    # or any other git credential for github.com that can read the repo
-```
-
-The same holds for `go install github.com/esistegalaber/build-bruh-cli/cmd/bruh@<version>`.
+**Setup:** none. The module is public: `go build`, `go test` and `go install github.com/esistegalaber/build-bruh-cli/cmd/bruh@<version>` fetch it through the Go module proxy,, with no Go env setting and no git credentials.
 
 - **Move to a new contract version** by hand (Dependabot never proposes it):
   `go get github.com/esistegalaber/build-bruh-contract@vX.Y.Z`, then `go mod tidy` and the tests.
