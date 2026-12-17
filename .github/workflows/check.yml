@@ -11,17 +11,8 @@ on:
   pull_request:
     types: [ opened, synchronize, reopened ]
   workflow_call:
-    secrets:
-      CONTRACT_REPO_TOKEN:
-        description: Reads the private contract module (README, "CI")
-        required: true
 
 permissions: {}
-
-# The API client is the Go module of build-bruh-contract, a private repo: go fetches it from git, not through the
-# module proxy and checksum database
-env:
-  GOPRIVATE: github.com/esistegalaber/build-bruh-contract
 
 # One run per ref at a time. On PRs, a new push cancels the running one: its result would be replaced anyway. On main,
 # runs queue. In a called workflow github.workflow is the caller's, so the group is named here.
@@ -46,12 +37,6 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      # The contract module is private: git reads it with the CONTRACT_REPO_TOKEN secret (README, "CI")
-      - name: Let git read the contract module
-        shell: bash
-        env:
-          CONTRACT_REPO_TOKEN: ${{ secrets.CONTRACT_REPO_TOKEN }}
-        run: git config --global url."https://x-access-token:${CONTRACT_REPO_TOKEN}@github.com/esistegalaber/build-bruh-contract".insteadOf "https://github.com/esistegalaber/build-bruh-contract"
       - name: Lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
@@ -60,13 +45,20 @@ jobs:
       # The integration tests run on demand, in integration.yml
       - name: Test
         run: go test -race -coverprofile=coverage.out ./...
+      # Analyses the code in SonarCloud, with the coverage of the Test step (sonar-project.properties). The stage does
+      # nothing on tags, in a private repo and without SONAR_TOKEN (Dependabot and fork PRs get no secrets); Sonar's
+      # quality gate is informational, the Coverage gate below is the check that blocks a merge.
+      - uses: esistegalaber/build-bruh-workflows/.github/actions/sonar@1f41a5a230eafc0d59b112c653bac4064574c167 # v0.5.0
+        with:
+          scanner: cli
+          sonar-token: ${{ secrets.SONAR_TOKEN }}
       # coverage.out converted to Cobertura for the Coverage gate. gocover-cobertura is a tool line in go.mod, so
       # Dependabot's gomod updates bump it.
       - name: Convert the coverage to Cobertura
         run: go tool gocover-cobertura < coverage.out > coverage.xml
       # Fails when under 80% of the changed lines are covered by the unit tests. src-roots is for JaCoCo only: diff-cover
       # reads the Cobertura file's paths as they are.
-      - uses: esistegalaber/build-bruh-workflows/.github/actions/coverage-gate@191da36d308a8ac0b11f68a74bee2901a00f2c36 # v0.3.0
+      - uses: esistegalaber/build-bruh-workflows/.github/actions/coverage-gate@1f41a5a230eafc0d59b112c653bac4064574c167 # v0.5.0
         with:
           report: coverage.xml
           src-roots: .
@@ -77,7 +69,7 @@ jobs:
         run: go tool govulncheck ./...
       # Reads go.mod and go.sum, so it needs no build. dist holds the binaries of the cross-compile, which Trivy fs
       # would scan too.
-      - uses: esistegalaber/build-bruh-workflows/.github/actions/dependency-scan@191da36d308a8ac0b11f68a74bee2901a00f2c36 # v0.3.0
+      - uses: esistegalaber/build-bruh-workflows/.github/actions/dependency-scan@1f41a5a230eafc0d59b112c653bac4064574c167 # v0.5.0
         if: ${{ !cancelled() }}
         with:
           skip-dirs: dist
@@ -142,12 +134,6 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      # The contract module is private: git reads it with the CONTRACT_REPO_TOKEN secret (README, "CI")
-      - name: Let git read the contract module
-        shell: bash
-        env:
-          CONTRACT_REPO_TOKEN: ${{ secrets.CONTRACT_REPO_TOKEN }}
-        run: git config --global url."https://x-access-token:${CONTRACT_REPO_TOKEN}@github.com/esistegalaber/build-bruh-contract".insteadOf "https://github.com/esistegalaber/build-bruh-contract"
       - name: Build
         run: go build ./cmd/bruh
       - name: Test
@@ -159,7 +145,7 @@ jobs:
   security:
     permissions:
       contents: read
-    uses: esistegalaber/build-bruh-workflows/.github/workflows/security.yml@191da36d308a8ac0b11f68a74bee2901a00f2c36 # v0.3.0
+    uses: esistegalaber/build-bruh-workflows/.github/workflows/security.yml@1f41a5a230eafc0d59b112c653bac4064574c167 # v0.5.0
     with:
       semgrep-config: p/default p/golang
       semgrep-paths: cmd internal
@@ -168,4 +154,4 @@ jobs:
   workflow-lint:
     permissions:
       contents: read
-    uses: esistegalaber/build-bruh-workflows/.github/workflows/workflow-lint.yml@191da36d308a8ac0b11f68a74bee2901a00f2c36 # v0.3.0
+    uses: esistegalaber/build-bruh-workflows/.github/workflows/workflow-lint.yml@1f41a5a230eafc0d59b112c653bac4064574c167 # v0.5.0

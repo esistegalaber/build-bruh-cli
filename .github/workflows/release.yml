@@ -22,8 +22,6 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/check.yml
-    secrets:
-      CONTRACT_REPO_TOKEN: ${{ secrets.CONTRACT_REPO_TOKEN }}
 
   # Only after every check job passed, the security scan included. The tag must be vX.Y.Z, else nothing is attached.
   # Uploads without --clobber, so an asset that exists already fails the run instead of being replaced.
@@ -60,7 +58,7 @@ jobs:
   register:
     needs: [ release ]
     permissions: {}
-    uses: esistegalaber/build-bruh-workflows/.github/workflows/register-build.yml@191da36d308a8ac0b11f68a74bee2901a00f2c36 # v0.3.0
+    uses: esistegalaber/build-bruh-workflows/.github/workflows/register-build.yml@1f41a5a230eafc0d59b112c653bac4064574c167 # v0.5.0
     with:
       artifact: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}
     secrets:

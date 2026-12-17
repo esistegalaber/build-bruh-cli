@@ -1,22 +1,11 @@
 # Keeps dependencies up to date with pull requests.
 version: 2
 
-registries:
-  # Dependabot can't read the private build-bruh-workflows and build-bruh-contract without a token. The Dependabot
-  # secret BUILD_BRUH_WORKFLOWS_TOKEN (README, "CI") is a fine-grained token with Contents read-only on both repos.
-  github-workflows:
-    type: git
-    url: https://github.com
-    username: x-access-token
-    password: ${{secrets.BUILD_BRUH_WORKFLOWS_TOKEN}}
-
 updates:
   # The SHA-pinned actions in .github/workflows: Dependabot opens a PR with the new commit SHA
   # (and updates the version comment) when an action releases a new version, the shared stages included.
   - package-ecosystem: github-actions
     directory: /
-    registries:
-      - github-workflows
     schedule:
       interval: weekly
     # A new release waits a week before it is proposed (zizmor's dependabot-cooldown)
@@ -24,13 +13,11 @@ updates:
       default-days: 7
 
   # The Go modules in go.mod (the tool lines for gocover-cobertura and govulncheck included), and the go
-  # directive itself (which CI reads via go-version-file). The private build-bruh-contract module is read through the
-  # registry above but never proposed: moving to a new contract version is a developer's decision, made by hand.
+  # directive itself (which CI reads via go-version-file). The build-bruh-contract module is never
+  # proposed: moving to a new contract version is a developer's decision, made by hand.
   # Monthly, with minor and patch updates grouped into one PR; major updates come one PR each.
   - package-ecosystem: gomod
     directory: /
-    registries:
-      - github-workflows
     schedule:
       interval: monthly
     # A new release waits a week before it is proposed (zizmor's dependabot-cooldown)
