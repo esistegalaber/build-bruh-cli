@@ -392,4 +392,4 @@ PRs, `X.Y.Z` on a release tag `vX.Y.Z`. Without that,
 
 ## License
 
-See [LICENSE](LICENSE).
+MIT, from the release after `v0.9.1` on: see [LICENSE](LICENSE). Releases up to `v0.9.1` were published under Apache-2.0.
